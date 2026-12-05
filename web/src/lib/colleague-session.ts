@@ -1,4 +1,5 @@
 import { cookies } from "next/headers"
+import { connection } from "next/server"
 import { ColleagueDoor, colleaguePassword } from "@/lib/colleague-door"
 
 // Server-side glue between the request cookie and the colleague door. The
@@ -39,5 +40,8 @@ export async function senderAtColleagueDoor() {
 /** The logged-in colleague, for screens. Read it inside a Suspense boundary. */
 export async function currentColleague() {
   const token = await sessionToken()
+  // the session check reads the clock; say this render is per request, or
+  // Next stops on Date.now() while it prerenders the page
+  await connection()
   return colleagueDoor().colleague(token)
 }

@@ -37,6 +37,13 @@ const links = [
   { href: "/#how-it-works", label: "How it works" },
 ]
 
+// inside the demo, the middle link goes to the demo's own proof page
+const appLinks = [
+  { href: "/demo", label: "Demo" },
+  { href: "/demo#proof", label: "Proof page" },
+  { href: "/#how-it-works", label: "How it works" },
+]
+
 export function SiteHeader({ overlay = false, app = false }: { overlay?: boolean; app?: boolean }) {
   return (
     <header
@@ -50,7 +57,7 @@ export function SiteHeader({ overlay = false, app = false }: { overlay?: boolean
         <div className="flex items-center gap-6">
           <Logo />
           <nav aria-label="Main" className="hidden items-center gap-1 text-sm md:flex">
-            {links.map((link) => (
+            {(app ? appLinks : links).map((link) => (
               <Link key={link.href} href={link.href} className="nav-link">
                 {link.label}
               </Link>
@@ -67,7 +74,7 @@ export function SiteHeader({ overlay = false, app = false }: { overlay?: boolean
         aria-label="Main, small screens"
         className="container flex gap-1 pb-2 text-sm md:hidden"
       >
-        {links.map((link) => (
+        {(app ? appLinks : links).map((link) => (
           <Link key={link.href} href={link.href} className="nav-link">
             {link.label}
           </Link>
