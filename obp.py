@@ -159,15 +159,16 @@ def _session_user_id(opener, authorization):
     return user_id
 
 
-def _checker_view_path(view_id):
-    if not isinstance(view_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", view_id):
-        raise ObpError("Invalid OBP checker view ID.")
-    return f"/banks/{BANK_ID}/accounts/{BUYER_ACCOUNT_ID}/{view_id}"
+def _account_path(bank_id, account_id, view_id):
+    if not all(isinstance(part, str) and re.fullmatch(r"[a-zA-Z0-9_.-]+", part)
+               and part not in {".", ".."} for part in (bank_id, account_id, view_id)):
+        raise ObpError("Invalid OBP bank, account or view ID.")
+    return f"/banks/{bank_id}/accounts/{account_id}/{view_id}"
 
 
 def _require_checker_view(opener, authorization, view_id):
     account = request_json(
-        opener, f"/obp/v6.0.0{_checker_view_path(view_id)}/account",
+        opener, f"/obp/v6.0.0{_account_path(BANK_ID, BUYER_ACCOUNT_ID, view_id)}/account",
         "Checking the approval view", authorization,
     )
     views = account.get("views_available", [])
@@ -227,11 +228,16 @@ class ObpBank:
     def __init__(
         self, opener, authorization, supplier_name, *, maker_user_id=None,
         checkers=(), answer_challenge=None, challenge_ttl_seconds=DEFAULT_CHALLENGE_TTL,
+        bank_id=BANK_ID, account_id=BUYER_ACCOUNT_ID, view_id=VIEW_ID, currency="EUR",
     ):
+        self._bank_id = bank_id
+        self._account_id = account_id
+        self._account_path = f"/obp/v5.1.0{_account_path(bank_id, account_id, view_id)}"
+        self._currency = currency
         self._checkers = {}
         checker_tokens = set()
         for checker in checkers:
-            _checker_view_path(checker.view_id)
+            _account_path(bank_id, account_id, checker.view_id)
             if (
                 not maker_user_id or not checker.user_id or checker.user_id == maker_user_id
                 or checker.user_id in self._checkers or checker.authorization == authorization
@@ -253,6 +259,18 @@ class ObpBank:
         self._send_lock = Lock()
         self._unconfirmed = set()
         self.sent = []
+
+    def _request(self, path, operation, authorization, method="GET", body=None):
+        return request_json(self._opener, path, operation, authorization, method, body)
+
+    def balance(self):
+        """Return the company account balance when OBP makes it available."""
+        try:
+            data = self._request(f"{self._account_path}/account", "Reading the company balance", self._authorization)
+            balance = data["balance"]
+            return balance["currency"], float(balance["amount"])
+        except (ObpError, KeyError, TypeError, ValueError):
+            return None
 
     @classmethod
     def from_terminal(cls, supplier_name, checker_views=(), challenge_ttl_seconds=DEFAULT_CHALLENGE_TTL):
@@ -296,9 +314,8 @@ class ObpBank:
 
     def check_pending_payment(self, iban, amount):
         """Check the buyer's request list without creating a payment."""
-        result = request_json(
-            self._opener,
-            f"/obp/v5.1.0{_checker_view_path(VIEW_ID)}/transaction-requests",
+        result = self._request(
+            f"{self._account_path}/transaction-requests",
             "Checking for pending SEPA requests", self._authorization,
         )
         rows = result.get("transaction_requests") if isinstance(result, dict) else None
@@ -310,7 +327,7 @@ class ObpBank:
             if (
                 row.get("status") in {"INITIATED", "NEXT_CHALLENGE_PENDING", "PENDING", "FORWARDED"}
                 and details.get("to_sepa", {}).get("iban") == iban
-                and value.get("currency") == "EUR"
+                and value.get("currency") == self._currency
             ):
                 try:
                     same_amount = Decimal(str(value.get("amount"))) == amount
@@ -321,15 +338,14 @@ class ObpBank:
 
     def _send(self, iban, cents):
         started = monotonic()
-        result = request_json(
-            self._opener,
-            SEPA_REQUEST_PATH,
+        result = self._request(
+            f"{self._account_path}/transaction-request-types/SEPA/transaction-requests",
             "Creating the SEPA transaction request",
             self._authorization,
             method="POST",
             body={
                 "to": {"iban": iban},
-                "value": {"currency": "EUR", "amount": str(cents)},
+                "value": {"currency": self._currency, "amount": str(cents)},
                 "description": self._supplier_name,
                 "charge_policy": "SHARED",
             },
@@ -381,9 +397,8 @@ class ObpBank:
                 raise ObpError(f"No timely checker answer was available for SEPA request {request_id}.")
             used_checkers.add(checker.user_id)
             try:
-                result = request_json(
-                    self._opener,
-                    f"/obp/v5.1.0{_checker_view_path(checker.view_id)}"
+                result = self._request(
+                    f"/obp/v5.1.0{_account_path(self._bank_id, self._account_id, checker.view_id)}"
                     f"/transaction-request-types/SEPA/transaction-requests/{request_id}/challenge",
                     f"Approving SEPA request {request_id} as a separate checker",
                     checker.authorization,

@@ -100,6 +100,9 @@ class Sentry:
     def sentry_is_on(self):
         return self._on
 
+    def suppliers(self):
+        return tuple(self._suppliers.values())
+
     def supplier(self, name):
         return self._suppliers.get(name)
 

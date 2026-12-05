@@ -1,8 +1,18 @@
-/** In-process guard. Same decisions as sentry.py at the repo root. */
+/**
+ * The guard. This is the product's backend; sentry.py at the repo root is the
+ * prototype it was ported from. Decisions are the same, and the tests in
+ * sentry.test.ts mirror tests/test_sentry.py.
+ */
+
+import { compactIban, ibanCountry, ibanIsValid } from "./iban"
+import type { IbanDirectory } from "./obp"
 
 export const AI_BUYER = "ai_buyer"
 export const COLLEAGUE = "colleague"
 export const UNKNOWN = "unknown"
+
+export const UNVERIFIED_REASON =
+  "Could not check this IBAN with Open Bank Project"
 
 export type Supplier = {
   name: string
@@ -28,27 +38,8 @@ export type ProofLine = {
   releaseAvailable: boolean
 }
 
-type Bank = {
-  send(iban: string, amount: number): void
-}
-
-export function compactIban(iban: string) {
-  return iban.replace(/\s+/g, "").toUpperCase()
-}
-
-export function ibanIsValid(iban: string) {
-  const compact = compactIban(iban)
-  if (compact.length < 15 || compact.length > 34) return false
-  if (!/^[A-Z]{2}\d{2}/.test(compact)) return false
-  const rearranged = compact.slice(4) + compact.slice(0, 4)
-  let digits = ""
-  for (const character of rearranged) {
-    if (character >= "0" && character <= "9") digits += character
-    else if (character >= "A" && character <= "Z") {
-      digits += String(character.charCodeAt(0) - 55)
-    } else return false
-  }
-  return BigInt(digits) % BigInt(97) === BigInt(1)
+export type Bank = {
+  send(iban: string, amount: number): void | Promise<void>
 }
 
 export class Sentry {
@@ -58,13 +49,16 @@ export class Sentry {
   private on = true
   private readonly lines: ProofLine[] = []
   private readonly closedHolds = new Set<number>()
+  private readonly ibanDirectory?: IbanDirectory
 
   constructor(
     bank: Bank,
     suppliers: readonly Supplier[],
     scamIbans: readonly string[],
+    ibanDirectory?: IbanDirectory,
   ) {
     this.bank = bank
+    this.ibanDirectory = ibanDirectory
     this.suppliers = new Map(suppliers.map((supplier) => [supplier.name, supplier]))
     this.scamIbans = new Set(scamIbans.map(compactIban))
   }
@@ -81,7 +75,7 @@ export class Sentry {
     return this.suppliers.get(name)
   }
 
-  submit(sender: string, supplierName: string, iban: string) {
+  async submit(sender: string, supplierName: string, iban: string) {
     const supplier = this.suppliers.get(supplierName)
     if (!ibanIsValid(iban)) {
       this.record({
@@ -95,8 +89,24 @@ export class Sentry {
       })
       return
     }
+    const directoryAnswer = this.ibanDirectory
+      ? await this.ibanDirectory.exists(iban)
+      : true
+    const unverified = directoryAnswer === null
+    if (directoryAnswer === false) {
+      this.record({
+        sender,
+        supplierName,
+        ibanInMemory: supplier?.iban ?? null,
+        ibanOnRequest: iban,
+        amount: supplier?.amount ?? null,
+        outcome: "invalid",
+        reasons: ["IBAN is not an account at any bank in Open Bank Project"],
+      })
+      return
+    }
     if (!this.on) {
-      this.submitWhileOff(sender, supplierName, iban, supplier)
+      await this.submitWhileOff(sender, supplierName, iban, supplier)
       return
     }
     const compact = compactIban(iban)
@@ -115,6 +125,7 @@ export class Sentry {
     if (!supplier) {
       const reasons = ["Supplier is not in memory"]
       if (sender === UNKNOWN) reasons.push("Sender is unknown")
+      if (unverified) reasons.push(UNVERIFIED_REASON)
       this.record({
         sender,
         supplierName,
@@ -130,8 +141,16 @@ export class Sentry {
     const reasons: string[] = []
     if (compact !== compactIban(supplier.iban)) {
       reasons.push("IBAN differs from supplier memory")
+      const requestCountry = ibanCountry(iban)
+      const memoryCountry = ibanCountry(supplier.iban)
+      if (requestCountry !== memoryCountry) {
+        reasons.push(
+          `IBAN country ${requestCountry} differs from supplier memory country ${memoryCountry}`,
+        )
+      }
     }
     if (sender === UNKNOWN) reasons.push("Sender is unknown")
+    if (unverified) reasons.push(UNVERIFIED_REASON)
     if (reasons.length > 0) {
       this.record({
         sender,
@@ -147,7 +166,7 @@ export class Sentry {
     }
     const senderReason =
       sender === COLLEAGUE ? "Sender is a colleague" : "Sender is the AI buyer"
-    this.bank.send(compact, supplier.amount)
+    await this.bank.send(compact, supplier.amount)
     this.record({
       sender,
       supplierName,
@@ -164,14 +183,14 @@ export class Sentry {
     })
   }
 
-  release(line: ProofLine, sender: string) {
+  async release(line: ProofLine, sender: string) {
     if (sender !== COLLEAGUE || this.closedHolds.has(line.id)) return
     if (line.outcome !== "hold" || !line.releaseAvailable) return
     const supplier = this.suppliers.get(line.supplierName)
     if (!supplier || line.amount == null) return
     this.closedHolds.add(line.id)
     const paidIban = compactIban(line.ibanOnRequest)
-    this.bank.send(paidIban, line.amount)
+    await this.bank.send(paidIban, line.amount)
     this.suppliers.set(line.supplierName, { ...supplier, iban: paidIban })
     this.record({
       sender,
@@ -218,7 +237,7 @@ export class Sentry {
     }
   }
 
-  private submitWhileOff(
+  private async submitWhileOff(
     sender: string,
     supplierName: string,
     iban: string,
@@ -236,7 +255,7 @@ export class Sentry {
       })
       return
     }
-    this.bank.send(compactIban(iban), supplier.amount)
+    await this.bank.send(compactIban(iban), supplier.amount)
     this.record({
       sender,
       supplierName,

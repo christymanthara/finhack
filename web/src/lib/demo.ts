@@ -1,8 +1,14 @@
+import { directoryFromEnv } from "@/lib/obp"
+import { AiBuyer } from "@/lib/ai-buyer"
+import type { InvoiceRead } from "@/lib/invoice-reader"
 import { Sentry, type ProofLine } from "@/lib/sentry"
 
 export const NORDIC = "Nordic Paper"
 export const NORDIC_IBAN = "IT60X0542811101000000123456"
-export const ATTACK_IBAN = "DE89370400440532013000"
+// The attacker's IBAN must be a real Open Bank Project account, or the request is
+// rejected as invalid before it reaches the guard (see "Invalid IBAN" in GLOSSARY.md).
+// Replace this with the sandbox attacker account (or set ATTACKER_IBAN).
+export const ATTACK_IBAN = process.env.ATTACKER_IBAN ?? "DE89370400440532013000"
 export const AMOUNT = 1000
 export const CALLBACK = "+39 02 1234 567"
 
@@ -17,6 +23,16 @@ export class Ledger {
 const globalDemo = globalThis as unknown as {
   bank?: Ledger
   guard?: Sentry
+  lastInvoice?: LastInvoice
+}
+
+export type LastInvoice = { filename: string; invoice: InvoiceRead; outcome: string }
+
+export const lastInvoice = {
+  get: () => globalDemo.lastInvoice,
+  set: (value: LastInvoice) => {
+    globalDemo.lastInvoice = value
+  },
 }
 
 export const bank = globalDemo.bank ?? new Ledger()
@@ -34,7 +50,10 @@ export const guard =
       },
     ],
     ["GB82WEST12345698765432"],
+    directoryFromEnv(),
   )
+
+export const aiBuyer = new AiBuyer(guard.submit.bind(guard))
 
 globalDemo.bank = bank
 globalDemo.guard = guard

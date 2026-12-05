@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sentry web app
 
-## Getting Started
-
-First, run the development server:
+This Next.js app holds the guard (`src/lib/sentry.ts`) and the screens. See `docs/adr/0009-the-guard-runs-in-next-js.md`. The Python files at the repo root (`sentry.py`, `demo.py`) are the prototype.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
+npm test           # guard, IBAN, OBP and AI buyer tests
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The AI buyer card reads an uploaded invoice (PDF or photo) and submits it to the guard (see `docs/adr/0010-the-ai-buyer-only-submits.md`). Sample invoices are in `../samples/invoices/`. The first photo upload downloads tesseract.js's English data, so it can take a few seconds.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Settings (all optional):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Meaning |
+|---|---|
+| `ATTACKER_IBAN` | The IBAN the attack form is prefilled with. Use a real sandbox account. |
+| `OBP_DIRECT_LOGIN_TOKEN` | Turns on the Open Bank Project check. Without it the check is off. |
+| `OBP_BASE_URL` | Defaults to `https://apisandbox.openbankproject.com`. |
 
-## Learn More
+To regenerate the IBAN country table from schwifty (from the repo root):
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+.venv/bin/python iban_rules.py > web/src/lib/iban-formats.json
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Credits
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Landing design system: [Hallmark](https://github.com/nutlope/hallmark) (MIT), theme Dusk.
+- Fonts: Wix Madefor Display and Wix Madefor Text (SIL Open Font License), Geist Mono (SIL Open Font License), via `next/font`.
+- UI: Next.js, React, Tailwind CSS, shadcn/ui on Base UI, lucide-react (all MIT).
+- Hero 3D: [three.js](https://threejs.org) (MIT).

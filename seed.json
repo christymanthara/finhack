@@ -1,0 +1,31 @@
+{
+  "_note": "Seed data for the demo. Replace Nordic Paper's IBAN and attacker_iban with the real OBP sandbox accounts from issue #1. Keep attacker_iban OFF scam_ibans so the main attack is a hold; the one scam IBAN below demos a block.",
+  "suppliers": [
+    {
+      "name": "Nordic Paper",
+      "iban": "IT60X0542811101000000123456",
+      "amount": 1000,
+      "callback_number": "+39 02 1234 567"
+    },
+    {
+      "name": "Rhine Logistics",
+      "iban": "NL91ABNA0417164300",
+      "amount": 2400,
+      "callback_number": "+31 20 555 0142"
+    },
+    {
+      "name": "Lyon Packaging",
+      "iban": "FR1420041010050500013M02606",
+      "amount": 780,
+      "callback_number": "+33 4 72 00 11 22"
+    },
+    {
+      "name": "Iberia Print",
+      "iban": "ES9121000418450200051332",
+      "amount": 1560,
+      "callback_number": "+34 91 555 01 23"
+    }
+  ],
+  "scam_ibans": ["GB82WEST12345698765432"],
+  "attacker_iban": "DE89370400440532013000"
+}

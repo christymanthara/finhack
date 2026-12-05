@@ -6,3 +6,4 @@ invoice2data
 pypdf
 pillow
 reportlab
+a38
