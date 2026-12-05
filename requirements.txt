@@ -1,2 +1,8 @@
 schwifty
 pytest
+rapidocr
+onnxruntime
+invoice2data
+pypdf
+pillow
+reportlab

@@ -9,7 +9,7 @@ function refresh() {
 }
 
 export async function paySeeded() {
-  guard.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
+  await guard.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
   refresh()
 }
 
@@ -21,25 +21,25 @@ export async function setSentry(formData: FormData) {
 export async function submitAttack(formData: FormData) {
   const name = String(formData.get("supplier_name") ?? "").trim()
   const iban = String(formData.get("iban") ?? "").trim()
-  if (name && iban) guard.submit(UNKNOWN, name, iban)
+  if (name && iban) await guard.submit(UNKNOWN, name, iban)
   refresh()
 }
 
 export async function releaseHold(formData: FormData) {
-  colleagueAct(formData, (line) => guard.release(line, COLLEAGUE))
+  await colleagueAct(formData, (line) => guard.release(line, COLLEAGUE))
 }
 
 export async function refuseHold(formData: FormData) {
-  colleagueAct(formData, (line) => guard.refuse(line, COLLEAGUE))
+  await colleagueAct(formData, (line) => guard.refuse(line, COLLEAGUE))
 }
 
-function colleagueAct(
+async function colleagueAct(
   formData: FormData,
-  action: (line: ReturnType<typeof guard.proof>[number]) => void,
+  action: (line: ReturnType<typeof guard.proof>[number]) => void | Promise<void>,
 ) {
   const id = Number(formData.get("id"))
   if (!Number.isInteger(id)) return
   const line = guard.proof().find((item) => item.id === id)
-  if (line) action(line)
+  if (line) await action(line)
   refresh()
 }

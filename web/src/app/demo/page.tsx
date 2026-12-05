@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { IbanField } from "@/components/iban-field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -121,8 +122,9 @@ async function Demo() {
           <CardHeader>
             <CardTitle>Attack</CardTitle>
             <CardDescription>
-              Unknown sender. The name must match exactly. Example IBAN:{" "}
-              {ATTACK_IBAN}
+              Unknown sender. The name must match exactly. The attacker&apos;s
+              account is fixed so the payment only goes between the two
+              intended parties.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -135,18 +137,11 @@ async function Demo() {
                   defaultValue={NORDIC}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="iban">IBAN</Label>
-                <Input
-                  id="iban"
-                  name="iban"
-                  placeholder={ATTACK_IBAN}
-                  className="font-mono"
-                />
-              </div>
-              <Button type="submit" className="self-start">
-                Submit attack
-              </Button>
+              <IbanField
+                defaultValue={ATTACK_IBAN}
+                readOnly
+                submitLabel="Submit attack"
+              />
             </form>
           </CardContent>
         </Card>

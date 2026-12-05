@@ -1,8 +1,12 @@
+import { directoryFromEnv } from "@/lib/obp"
 import { Sentry, type ProofLine } from "@/lib/sentry"
 
 export const NORDIC = "Nordic Paper"
 export const NORDIC_IBAN = "IT60X0542811101000000123456"
-export const ATTACK_IBAN = "DE89370400440532013000"
+// The attacker's IBAN must be a real Open Bank Project account, or the request is
+// rejected as invalid before it reaches the guard (see "Invalid IBAN" in GLOSSARY.md).
+// Replace this with the sandbox attacker account (or set ATTACKER_IBAN).
+export const ATTACK_IBAN = process.env.ATTACKER_IBAN ?? "DE89370400440532013000"
 export const AMOUNT = 1000
 export const CALLBACK = "+39 02 1234 567"
 
@@ -34,6 +38,7 @@ export const guard =
       },
     ],
     ["GB82WEST12345698765432"],
+    directoryFromEnv(),
   )
 
 globalDemo.bank = bank

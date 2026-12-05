@@ -17,6 +17,18 @@ Checked on GitHub on 2026-12-05.
 - ACK: https://github.com/agentcommercekit/ack (MIT). AP2: https://github.com/google-agentic-commerce/AP2 (Apache-2.0).
 - python-a38: https://github.com/Truelite/python-a38 (Apache-2.0, last updated January 2024).
 
+## Reading invoices (built in #4)
+
+`invoice_reader.py` turns an invoice file into supplier name, amount and IBAN, and `submit_invoice` hands the name and IBAN to `Sentry.submit`. The amount is for display only: the guard pays the amount in supplier memory.
+
+- Text: a PDF with text is read directly with pypdf; an image goes through RapidOCR.
+- Fields: invoice2data reads them with the template in `invoice_templates/nordic.yml`. If no template matches, a plain regex reads the name, amount and IBAN. Both worked on all sample invoices within the 20-minute limit, so both stay in.
+- A file that cannot be read (missing, wrong type, corrupt, blank, or no name or IBAN found) gives a result with `ok=False` and a "could not read invoice" message. The reader never raises.
+- Samples: `python make_sample_invoices.py` writes three synthetic Nordic Paper invoices to `samples/invoices/` as PDF and PNG: normal, a different valid IBAN, and an invalid IBAN.
+- The demo page has an Upload invoice section that runs this reader and shows the guard's answer.
+
+Licences for the README (#13): RapidOCR Apache-2.0, invoice2data MIT, pypdf BSD-3-Clause, Pillow MIT-CMU, reportlab BSD-3-Clause (reportlab and Pillow only make the samples).
+
 ## Inspiration only, no dependency
 
 These are tiny repos. We read them for ideas and take no code, and we credit any idea we use. Matched by name or description, so confirm they are the ones meant.
