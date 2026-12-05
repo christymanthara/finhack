@@ -1,6 +1,25 @@
 # Sentry
 
-A guard in front of supplier payments. An AI buyer asks to pay an invoice; Sentry decides **pay**, **hold** or **block**; only then does money move through the Open Bank Project (OBP) sandbox. Terms are in `GLOSSARY.md`, rules in `docs/adr/`.
+**Let your AI buyer pay suppliers without ever paying a scammer.**
+
+Companies pay supplier invoices by bank transfer, and a fake "we changed banks, pay this new IBAN" email is a common scam. Sentry is an AI buyer plus a guard that sits **outside** it. The AI buyer reads an invoice and asks to pay. The guard decides **pay**, **hold** or **block** from supplier memory and a scam list. Only then does money move, through the Open Bank Project (OBP) sandbox. A colleague is the only person who can release or refuse a hold, or switch Sentry off. Every decision lands on a proof page.
+
+Terms are in `GLOSSARY.md` and the agreed rules in `docs/adr/`.
+
+**All data is synthetic.** The suppliers, IBANs, invoices, phone numbers and OBP accounts in this repo are made up for the demo. No real person, company or bank account is used.
+
+## What is where
+
+| Path | What it is |
+| --- | --- |
+| `sentry.py` | The guard: pay / hold / block, release, refuse, Sentry on/off, proof, scoreboard |
+| `ai_buyer.py` | The AI buyer: reads an invoice and submits it to the guard, nothing else |
+| `invoice_reader.py` | Reads a PDF, photo or Italian e-invoice into supplier name, amount and IBAN |
+| `obp_bank.py`, `obp_iban.py`, `obp.py` | OBP: send money, check an IBAN is an account, log in and read balances |
+| `seed.json`, `seed.py` | Supplier memory, scam list and attacker IBAN, loaded when the demo starts |
+| `demo.py` | The local demo page (Python) |
+| `web/` | The Next.js app, with its own guard in TypeScript (see `web/README.md`) |
+| `tests/` | The Python tests |
 
 ## Run the tests
 
@@ -30,13 +49,24 @@ export ATTACKER_IBAN=DE52000000000000000003       # a real sandbox account, so b
 
 Flow: invoice file -> AI buyer (`ai_buyer.py`) -> `Sentry.submit` -> `obp_bank.py` SEPA send -> proof page.
 
-## Italian e-invoices (bonus)
+## Run the web app
 
-`invoice_reader.py` also reads a FatturaPA XML file into the same three fields, using [python-a38](https://github.com/Truelite/python-a38) (Apache-2.0). It installed and read the synthetic sample `samples/invoices/nordic_paper_fattura.xml` on the first try, so it was kept. It reads the `.xml` file only, not signed `.p7m` files.
+```
+cd web
+npm install
+npm run dev        # http://localhost:3000
+npm test
+```
+
+See `web/README.md` for its settings. It needs Node.js 22 or later.
 
 ## Seed data
 
 Supplier memory and the scam list load from `seed.json` when the demo starts (`seed.py`): per supplier a name, one IBAN, one amount and the callback number from the original contract, plus the scam IBANs and the `attacker_iban`. Memory changes only through a release, never by a payment sent while Sentry is off. Nordic Paper's IBAN and `attacker_iban` are still placeholders: replace them with the real OBP sandbox accounts from issue #1, Nordic Paper's `DE79000000000000000002` and the attacker's `DE52000000000000000003` (`docs/obp-sandbox.md`). Keep `attacker_iban` off `scam_ibans` (the attack is a hold); the one scam-list IBAN demos a block.
+
+## Italian e-invoices (bonus)
+
+`invoice_reader.py` also reads a FatturaPA XML file into the same three fields, using [python-a38](https://github.com/Truelite/python-a38) (Apache-2.0). It installed and read the synthetic sample `samples/invoices/nordic_paper_fattura.xml` on the first try, so it was kept. It reads the `.xml` file only, not signed `.p7m` files.
 
 ## Open Bank Project sandbox
 
@@ -74,3 +104,25 @@ request permissions or the applicable `CanCreateAnyTransactionRequest` role.
 The local demo (`python3 demo.py`, Python 3.10+) uses Nordic Paper's sandbox
 IBAN in supplier memory and shows the simulated attacker's sandbox IBAN in the
 attack form. The demo records sends in its in-memory ledger.
+
+## Credits
+
+Every open-source piece we use, with its licence (checked on GitHub and in the installed packages on 2026-12-05). `docs/adr/0006-open-source-pieces.md` says why each was chosen and what the fallback is.
+
+| Project | Used for | Licence |
+| --- | --- | --- |
+| [Open Bank Project](https://github.com/OpenBankProject) | The sandbox bank: accounts, IBAN check, SEPA payments | Sandbox terms apply (see their site) |
+| [RapidOCR](https://github.com/RapidAI/RapidOCR) | Reads text from invoice photos (Python) | Apache-2.0 |
+| [invoice2data](https://github.com/invoice-x/invoice2data) | Sorts invoice text into name, amount and IBAN (Python) | MIT |
+| [schwifty](https://github.com/mdomke/schwifty) | IBAN validation and country | MIT |
+| [python-a38](https://github.com/Truelite/python-a38) | Reads Italian e-invoices (FatturaPA) | Apache-2.0 |
+| [pypdf](https://github.com/py-pdf/pypdf) | Reads text from PDF invoices | BSD-3-Clause |
+| [Pillow](https://github.com/python-pillow/Pillow), [reportlab](https://www.reportlab.com/) | Only to make the sample invoices | MIT-CMU, BSD-3-Clause |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Runs RapidOCR | MIT |
+| [pytest](https://github.com/pytest-dev/pytest) | Python tests | MIT |
+| [unpdf](https://github.com/unjs/unpdf) | Reads PDF invoices in the web app | MIT |
+| [tesseract.js](https://github.com/naptha/tesseract.js) | Reads invoice photos in the web app | Apache-2.0 |
+| [Next.js](https://github.com/vercel/next.js), [React](https://github.com/facebook/react), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss), [shadcn/ui](https://github.com/shadcn-ui/ui), [Base UI](https://github.com/mui/base-ui), [Vitest](https://github.com/vitest-dev/vitest) | The web app and its tests | MIT |
+
+Read for ideas, no code taken and nothing depends on them: ChangeLock, nameproof, agent-policy-examples, know-your-agent, ACK and AP2 (see ADR 0006). The Visa Trusted Agent Protocol is a pitch line only, and nothing is copied from it. The supplier memory, scam list, guard, hold screen, proof page and scoreboard are our own work.
+
