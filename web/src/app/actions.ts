@@ -5,7 +5,7 @@ import { AI_BUYER, COLLEAGUE, UNKNOWN } from "@/lib/sentry"
 import { NORDIC, NORDIC_IBAN, guard } from "@/lib/demo"
 
 function refresh() {
-  revalidatePath("/")
+  revalidatePath("/demo")
 }
 
 export async function paySeeded() {
