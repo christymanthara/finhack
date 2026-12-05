@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 try:
     from schwifty import IBAN as _SchwiftyIBAN
@@ -42,6 +43,8 @@ class ProofLine:
     reasons: tuple[str, ...]
     release_available: bool = False
     id: int = 0
+    resolves: int | None = None  # on a release or refuse: the id of the hold it closes
+    recorded_at: str = ""  # ISO time the guard wrote this line
     stage: int = 1  # 2 when the Laya-Finance wording check made this hold (#18)
 
 
@@ -262,6 +265,7 @@ class Sentry:
             amount=line.amount,
             outcome="release",
             reasons=("Colleague recorded the call to the original contract",),
+            resolves=line.id,
         )
 
     def refuse(self, line, sender):
@@ -276,6 +280,7 @@ class Sentry:
             amount=line.amount,
             outcome="refuse",
             reasons=("Colleague refused the hold",),
+            resolves=line.id,
         )
 
     def proof(self):
@@ -320,6 +325,10 @@ class Sentry:
     def _record(self, **fields):
         if self._signature_failed and fields["outcome"] == "hold":
             fields["reasons"] = tuple(fields["reasons"]) + (SIGNATURE_REASON,)
-        line = ProofLine(id=len(self._proof) + 1, **fields)
+        line = ProofLine(
+            id=len(self._proof) + 1,
+            recorded_at=datetime.now(timezone.utc).isoformat(),
+            **fields,
+        )
         self._proof.append(line)
         return line

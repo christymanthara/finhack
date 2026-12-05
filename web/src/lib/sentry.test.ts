@@ -12,6 +12,7 @@ import {
   type ProofLine,
 } from "./sentry"
 import type { IbanDirectory } from "./obp"
+import { holdTimeline } from "./hold-timeline"
 
 const ATTACK_IBAN = "DE89370400440532013000"
 const NORDIC = "Nordic Paper"
@@ -496,5 +497,33 @@ describe("stage 2: Laya-Finance on the payment text (#18)", () => {
     await sentry.release(sentry.proof()[0], COLLEAGUE)
     expect(bank.sent).toEqual([[NORDIC_IBAN, AMOUNT]])
     expect(sentry.chainStatus()).toBe("intact")
+  })
+})
+
+describe("hold timeline", () => {
+  test("a hold, then a refuse, then a release each point back at their hold", async () => {
+    const { sentry } = makeSentry()
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    const [first, second] = sentry.proof()
+    sentry.refuse(first, COLLEAGUE)
+    await sentry.release(second, COLLEAGUE)
+    const lines = sentry.proof()
+    expect(lines.map((line) => line.resolves)).toEqual([null, null, first.id, second.id])
+    expect(sentry.chainStatus()).toBe("intact")
+    const steps = holdTimeline(first, lines)
+    expect(steps.map((step) => step.kind)).toEqual(["held", "refused"])
+    expect(steps[1]).toMatchObject({ by: COLLEAGUE, recordId: 3 })
+    expect(holdTimeline(second, lines).map((step) => step.kind)).toEqual(["held", "released"])
+    expect(holdTimeline(lines[2], lines).map((step) => step.kind)).toEqual(["held", "refused"])
+  })
+
+  test("an unresolved hold says it is still open, and a pay has no timeline", async () => {
+    const { sentry } = makeSentry()
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
+    const lines = sentry.proof()
+    expect(holdTimeline(lines[0], lines).map((step) => step.kind)).toEqual(["held", "open"])
+    expect(holdTimeline(lines[1], lines)).toEqual([])
   })
 })

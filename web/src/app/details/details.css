@@ -417,3 +417,18 @@
   font-size: 0.75rem;
   white-space: nowrap;
 }
+
+.timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+.timeline-step { display: inline-flex; gap: 0.5rem; align-items: baseline; }
+.timeline-step + .timeline-step::before { content: "→"; margin-right: 0.75rem; }
+.timeline-what { font-weight: 600; }
+.timeline-by { opacity: 0.75; }
+.timeline-open .timeline-what { font-style: italic; }

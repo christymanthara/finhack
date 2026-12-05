@@ -9,6 +9,7 @@ from urllib.parse import parse_qs
 
 import os
 import tempfile
+from datetime import datetime
 from email.parser import BytesParser
 from email.policy import default as email_policy
 from pathlib import Path
@@ -184,6 +185,9 @@ def page():
   .line {{ border-top: 1px solid #eee6d8; padding: 10px 0; }}
   .outcome {{ font-variant: small-caps; letter-spacing: 0.04em; }}
   .empty {{ color: #5c564c; }}
+  .timeline {{ display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; }}
+  .timeline .step + .step::before {{ content: '→'; margin-right: 12px; }}
+  .timeline .open strong {{ font-style: italic; }}
   form {{ margin: 0; }}
   @media (max-width: 700px) {{
     .row, .board {{ display: grid; grid-template-columns: 1fr; }}
@@ -322,6 +326,54 @@ def _read_upload(content_type, body):
     return None
 
 
+def _clock(iso):
+    if not iso:
+        return ""
+    return datetime.fromisoformat(iso).astimezone().strftime("%H:%M:%S")
+
+
+def _who(line):
+    return {"ai_buyer": "AI buyer", "colleague": "Colleague", "unknown": "Unknown"}.get(
+        line.sender, line.sender
+    )
+
+
+def hold_timeline(line):
+    """Steps for a hold, a release or a refuse: held at a time, then refused or
+    released at a time by someone, or still open. Empty for any other line."""
+    proof = GUARD.proof()
+    if line.outcome == "hold":
+        label = "Held by stage 2" if line.stage == 2 else "Held"
+        steps = [(label, line, "held")]
+        closer = next((later for later in proof if later.resolves == line.id), None)
+        if closer is None:
+            steps.append(("Still waiting for a colleague", None, "open"))
+        elif closer.outcome == "release":
+            steps.append(("Released, money sent", closer, "released"))
+        else:
+            steps.append(("Refused, nothing sent", closer, "refused"))
+        return steps
+    if line.outcome in ("release", "refuse") and line.resolves is not None:
+        hold = next((earlier for earlier in proof if earlier.id == line.resolves), None)
+        if hold is not None:
+            word = "Released" if line.outcome == "release" else "Refused"
+            return [(f"Hold #{hold.id}", hold, "held"), (word, line, word.lower())]
+    return []
+
+
+def _timeline_html(line):
+    steps = hold_timeline(line)
+    if not steps:
+        return ""
+    items = []
+    for label, at, kind in steps:
+        detail = ""
+        if at is not None:
+            detail = f" <span class='sub'>{escape(_clock(at.recorded_at))} by {escape(_who(at))}, record #{at.id}</span>"
+        items.append(f"<li class='step {kind}'><strong>{escape(label)}</strong>{detail}</li>")
+    return f"<ol class='timeline' aria-label='What happened to this hold'>{''.join(items)}</ol>"
+
+
 def _stage_tag(line):
     return " · stage 2" if line.stage == 2 else ""
 
@@ -336,6 +388,7 @@ def _proof_row(line):
       <div>Memory {memory}</div>
       <div>Request {escape(line.iban_on_request)}</div>
       <ul>{reasons}</ul>
+      {_timeline_html(line)}
     </div>"""
 
 
@@ -355,6 +408,7 @@ def _hold_card(line):
       <div>Request {escape(line.iban_on_request)}</div>
       <div>Callback {escape(callback)}</div>
       <ul>{reasons}</ul>
+      {_timeline_html(line)}
       <p>{release}<form method="post" action="/refuse" style="display:inline">
           <input type="hidden" name="id" value="{line.id}">
           <button class="quiet" type="submit">Refuse</button>

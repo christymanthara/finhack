@@ -757,3 +757,21 @@ def test_judge_uses_one_threshold():
         False, "Stage 2 (Laya-Finance) found the wording ordinary"
     )
     assert judge(_answer("redirect", 0.05)).hold
+
+
+def test_release_and_refuse_record_which_hold_they_close():
+    sentry, _ = make_sentry()
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    first, second = sentry.proof()
+
+    sentry.refuse(first, sender=COLLEAGUE)
+    sentry.release(second, sender=COLLEAGUE)
+
+    assert [line.resolves for line in sentry.proof()] == [None, None, first.id, second.id]
+
+
+def test_every_proof_line_has_a_time():
+    sentry, _ = make_sentry()
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    assert sentry.proof()[0].recorded_at

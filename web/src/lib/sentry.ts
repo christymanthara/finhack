@@ -41,6 +41,8 @@ export type ProofLine = {
   releaseAvailable: boolean
   /** 2 when the Laya-Finance wording check made this hold (#18). */
   stage: 1 | 2
+  /** On a release or refuse: the id of the hold it closes. */
+  resolves: number | null
   transactionId: string | null
   previousHash: string
   hash: string
@@ -77,6 +79,7 @@ function lineHash(line: ProofBody) {
     reasons: line.reasons,
     releaseAvailable: line.releaseAvailable,
     stage: line.stage,
+    resolves: line.resolves,
     transactionId: line.transactionId,
     recordedAt: line.recordedAt,
   })
@@ -281,6 +284,7 @@ export class Sentry {
       amount: line.amount,
       outcome: "release",
       reasons: ["Colleague recorded the call to the original contract"],
+      resolves: line.id,
       transactionId,
     })
   }
@@ -302,6 +306,7 @@ export class Sentry {
       amount: line.amount,
       outcome: "refuse",
       reasons: ["Colleague refused the hold"],
+      resolves: line.id,
     })
   }
 
@@ -372,8 +377,9 @@ export class Sentry {
   private record(
     fields: Omit<
       ProofLine,
-      "id" | "hash" | "previousHash" | "releaseAvailable" | "transactionId" | "recordedAt" | "stage"
+      "id" | "hash" | "previousHash" | "releaseAvailable" | "transactionId" | "recordedAt" | "stage" | "resolves"
     > & {
+      resolves?: number
       releaseAvailable?: boolean
       stage?: 1 | 2
       transactionId?: string | null
@@ -383,6 +389,7 @@ export class Sentry {
     const body: ProofBody = {
       releaseAvailable: false,
       stage: 1,
+      resolves: null,
       transactionId: null,
       ...fields,
       id: this.lines.length + 1,
