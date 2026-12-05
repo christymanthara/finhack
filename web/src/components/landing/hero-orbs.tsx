@@ -178,15 +178,24 @@ export function HeroOrbs({ backdrop = false, warm = false }: { backdrop?: boolea
         pointer.set(x * visibleW, -y * visibleH, 0)
       }
       const onLeave = () => pointer.set(999, 999, 0)
+      // as a backdrop the spheres fade out on the way down the page, so the
+      // text further down has a clean ground: full until 15% of the page,
+      // gone by 55%, and not drawn at all once gone
+      let fade = 1
       const onScroll = () => {
         const h = el.clientHeight || 1
         scroll = backdrop ? Math.max(window.scrollY / h, 0) : Math.min(Math.max(window.scrollY / h, 0), 1)
+        if (!backdrop) return
+        const room = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1)
+        const k = Math.min(Math.max((window.scrollY / room - 0.15) / 0.4, 0), 1)
+        fade = 1 - k * k * (3 - 2 * k)
+        renderer.domElement.style.opacity = String(fade)
       }
       if (!reduce) {
         window.addEventListener("pointermove", onPointer, { passive: true })
         document.addEventListener("pointerleave", onLeave)
-        window.addEventListener("scroll", onScroll, { passive: true })
       }
+      if (!reduce || backdrop) window.addEventListener("scroll", onScroll, { passive: true })
 
       const step = (t: number) => {
         heat += ((state.current.warm ? 1 : 0) - heat) * 0.05
@@ -266,7 +275,7 @@ export function HeroOrbs({ backdrop = false, warm = false }: { backdrop?: boolea
       let running = false
       const loop = (t: number) => {
         step(t)
-        renderer.render(scene, camera)
+        if (fade > 0) renderer.render(scene, camera)
         raf = requestAnimationFrame(loop)
       }
       const start = () => {
