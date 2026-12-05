@@ -34,7 +34,7 @@ class InvoiceRead:
     amount: float | None = None
     iban: str | None = None
     error: str | None = None
-    method: str | None = None  # "invoice2data" or "regex"
+    method: str | None = None  # "invoice2data", "regex" or "a38"
 
 
 def _fail(message):
@@ -133,11 +133,47 @@ class _TextInput:
         return self._text
 
 
+def _read_fattura(path):
+    """An Italian e-invoice (FatturaPA XML) read with python-a38 (Apache-2.0)."""
+    try:
+        import a38
+        from xml.etree import ElementTree
+    except ImportError:
+        return _fail("python-a38 is not installed")
+    try:
+        fattura = a38.auto_from_etree(ElementTree.parse(str(path)).getroot())
+        supplier = fattura.fattura_elettronica_header.cedente_prestatore.dati_anagrafici.anagrafica
+        name = supplier.denominazione or " ".join(
+            part for part in (supplier.nome, supplier.cognome) if part
+        )
+        body = fattura.fattura_elettronica_body[0]
+        amount = body.dati_generali.dati_generali_documento.importo_totale_documento
+        payments = [
+            detail
+            for group in (body.dati_pagamento or [])
+            for detail in (group.dettaglio_pagamento or [])
+            if detail.iban
+        ]
+    except Exception as error:
+        return _fail(f"e-invoice {type(error).__name__}")
+    if not name or not payments:
+        return _fail("supplier name or IBAN not found")
+    return InvoiceRead(
+        ok=True,
+        supplier_name=name.strip(),
+        amount=None if amount is None else float(amount),
+        iban="".join(payments[0].iban.split()),
+        method="a38",
+    )
+
+
 def read_invoice(path):
     try:
         path = Path(path)
         if not path.is_file():
             return _fail("file not found")
+        if path.suffix.lower() == ".xml":
+            return _read_fattura(path)
         text = extract_text(path)
     except ValueError as error:
         return _fail(str(error))

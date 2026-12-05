@@ -175,7 +175,7 @@ def page():
     <h2>Upload invoice</h2>
     <p>The AI buyer reads a PDF or photo. The name and IBAN go to the guard. The amount is shown only: the guard pays the amount in supplier memory.</p>
     <form method="post" action="/invoice" enctype="multipart/form-data">
-      <input type="file" name="invoice" accept=".pdf,.png,.jpg,.jpeg" required>
+      <input type="file" name="invoice" accept=".pdf,.png,.jpg,.jpeg,.xml" required>
       <p><button type="submit">Upload invoice</button></p>
     </form>
     {invoice_box}
