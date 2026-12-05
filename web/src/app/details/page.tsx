@@ -181,6 +181,7 @@ function TransactionTable({ lines }: { lines: ProofLine[] }) {
               <span className={`outcome outcome-${line.outcome}`}>
                 {outcomes[line.outcome] ?? line.outcome}
               </span>
+              {line.stage === 2 ? <span className="stage-tag">Stage 2</span> : null}
             </td>
           </tr>
           <tr>

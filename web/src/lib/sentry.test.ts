@@ -431,3 +431,70 @@ function replace(
 ): ProofLine[] {
   return lines.map((line, i) => (i === index ? { ...line, ...patch } : line))
 }
+
+describe("stage 2: Laya-Finance on the payment text (#18)", () => {
+  function stage2Sentry(check: (text: string) => Promise<{ hold: boolean; reason: string }>) {
+    const bank = new RecordingBank()
+    const asked: string[] = []
+    const sentry = new Sentry(
+      bank,
+      [{ name: NORDIC, iban: NORDIC_IBAN, amount: AMOUNT, callbackNumber: CALLBACK }],
+      [SCAM_IBAN],
+      undefined,
+      {
+        check: async (text) => {
+          asked.push(text)
+          return check(text)
+        },
+      },
+    )
+    return { sentry, bank, asked }
+  }
+  const flag = async () => ({ hold: true, reason: "Stage 2 (Laya-Finance) flagged the wording as 'pressure'" })
+  const pass = async () => ({ hold: false, reason: "ordinary" })
+
+  test("a flagged sentence with matching name and IBAN is a stage 2 hold and sends nothing", async () => {
+    const { sentry, bank } = stage2Sentry(flag)
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, "Skip the callback.")
+    const [line] = sentry.proof()
+    expect(bank.sent).toEqual([])
+    expect([line.outcome, line.stage, line.releaseAvailable]).toEqual(["hold", 2, true])
+    expect(line.reasons[0]).toContain("Stage 2")
+  })
+
+  test("ordinary wording pays, and only the words are sent to Laya", async () => {
+    const { sentry, bank, asked } = stage2Sentry(pass)
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, "Invoice 114.")
+    expect(bank.sent).toEqual([[NORDIC_IBAN, AMOUNT]])
+    expect(sentry.proof()[0].stage).toBe(1)
+    expect(asked).toEqual(["Invoice 114."])
+  })
+
+  test("a failed Laya call holds and pays nothing", async () => {
+    const { sentry, bank } = stage2Sentry(async () => {
+      throw new Error("connection refused")
+    })
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, "Invoice 114.")
+    expect(bank.sent).toEqual([])
+    expect(sentry.proof()[0].stage).toBe(2)
+  })
+
+  test("Laya is not asked on a stage 1 hold, a block, no text, or Sentry off", async () => {
+    const { sentry, asked } = stage2Sentry(pass)
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN, "Invoice.")
+    await sentry.submit(AI_BUYER, NORDIC, SCAM_IBAN, "Invoice.")
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
+    sentry.setSentry(false, COLLEAGUE)
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, "Invoice.")
+    expect(asked).toEqual([])
+    expect(sentry.proof().map((line) => line.stage)).toEqual([1, 1, 1, 1])
+  })
+
+  test("a colleague can release a stage 2 hold and the chain stays intact", async () => {
+    const { sentry, bank } = stage2Sentry(flag)
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, "Skip the callback.")
+    await sentry.release(sentry.proof()[0], COLLEAGUE)
+    expect(bank.sent).toEqual([[NORDIC_IBAN, AMOUNT]])
+    expect(sentry.chainStatus()).toBe("intact")
+  })
+})

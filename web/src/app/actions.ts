@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { AI_BUYER, COLLEAGUE, UNKNOWN } from "@/lib/sentry"
-import { NORDIC, NORDIC_IBAN, aiBuyer, guard, lastInvoice } from "@/lib/demo"
+import { NORDIC, NORDIC_IBAN, STAGE2_TEXT, aiBuyer, guard, lastInvoice } from "@/lib/demo"
 
 function refresh() {
   revalidatePath("/demo")
@@ -10,6 +10,11 @@ function refresh() {
 
 export async function paySeeded() {
   await guard.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
+  refresh()
+}
+
+export async function payWithPressure() {
+  await guard.submit(AI_BUYER, NORDIC, NORDIC_IBAN, STAGE2_TEXT)
   refresh()
 }
 

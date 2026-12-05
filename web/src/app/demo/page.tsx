@@ -13,6 +13,7 @@ import { IbanField } from "@/components/iban-field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  payWithPressure,
   paySeeded,
   refuseHold,
   releaseHold,
@@ -143,6 +144,16 @@ async function Demo() {
             <form action={paySeeded}>
               <Button type="submit" variant="outline">
                 Pay Nordic Paper
+              </Button>
+            </form>
+            <form action={payWithPressure} className="flex flex-col gap-1.5">
+              <p className="text-sm text-muted-foreground">
+                Stage 2: name and IBAN match memory, the words ask to skip the
+                callback. Needs <code>python laya_server.py</code>; without it
+                the line is held anyway.
+              </p>
+              <Button type="submit" variant="outline">
+                Pay with a &quot;skip the callback&quot; message
               </Button>
             </form>
           </CardContent>
