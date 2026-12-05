@@ -2,6 +2,7 @@
  * hero: Stage · nav: edge-aligned, wordmark, three links, two actions · footer: one ruled line · imagery: one photograph, the product built · signature: the guard holding a changed-IBAN invoice, live in glass · dusk: fog/periwinkle-apricot/glass
  * axes: dark/grotesk-sans/cool · posture: committed · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: S, the proof section shows live counts from the demo instead of invented figures */
+/* Hallmark · waive 59 · section[aria-label="Why now"] is a 48px ruled strip under the hero · it reads as the hero's foot, the cited FBI IC3 2025 figure (BEC $3.046B), not a section of its own */
 /* Hallmark · dropped /details · #23 is another team's page; the Details nav link goes to /#proof until it ships */
 /* Hallmark · reworded "Your AI pays the invoices. A canary checks who gets paid." to "Your AI pays suppliers, never scammers." · 58 and the hero budget name it; the canary mascot is retired by request */
 /* Hallmark · reworded "“We changed banks. Please pay the new account.”", "Three answers. The AI buyer gives none of them.", "Nobody approves their own payment." to "Three steps before any payment." and "Live from the demo." · the owner asked for at most four sections and less text; the attack line lives in the hero preview */

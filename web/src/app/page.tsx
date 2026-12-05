@@ -12,6 +12,7 @@ export default function Landing() {
       <SiteHeader />
       <main className="flex flex-1 flex-col">
         <Hero />
+        <Problem />
         <HowItWorks />
         <Proof />
         <Closing />
@@ -37,7 +38,7 @@ function Hero() {
         <div className="flex flex-col gap-6 text-day-ink">
           <h1 className="max-w-[11ch]">Your AI pays suppliers, never scammers.</h1>
           <p className="lead max-w-[30ch] text-day-muted">
-            A guard holds every changed bank detail before your AI pays.
+            Sentry sits between AI and bank. New IBANs need a human call.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/demo" className="btn btn--day">
@@ -61,6 +62,24 @@ function Hero() {
   )
 }
 
+function Problem() {
+  return (
+    <section aria-label="Why now" className="border-b border-rule">
+      <div className="container grid gap-6 py-12 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-12">
+        <p className="num font-display text-6xl font-medium sm:text-7xl">$3.05B</p>
+        <div className="flex flex-col gap-2">
+          <p className="lead text-ink-2">
+            Lost to business email compromise in 2025, mostly by wire. Now AI agents pay invoices on their own.
+          </p>
+          <a href="https://www.ic3.gov/AnnualReport/Reports" className="link w-fit text-sm text-muted">
+            FBI IC3 2025 Internet Crime Report
+          </a>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 const steps = [
   {
     title: "Read the invoice",
@@ -73,7 +92,7 @@ const steps = [
     icon: "M12 3 5 6v5c0 4.4 3 8.2 7 9.5 4-1.3 7-5.1 7-9.5V6zM9 12l2 2 4-4",
   },
   {
-    title: "A colleague calls back",
+    title: "A human confirms by phone",
     text: "Only a colleague releases or refuses a hold, after calling the contract number.",
     icon: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z",
   },
@@ -150,7 +169,7 @@ function Tally({
   lines: number | null
 }) {
   const rows = [
-    { label: "Attacks blocked", value: blocked },
+    { label: "Scams stopped before payment", value: blocked },
     { label: "Legit invoices passed", value: passed },
     { label: "Decisions in the proof log", value: lines },
   ]

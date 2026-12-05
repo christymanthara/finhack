@@ -32,7 +32,12 @@ export function GuardPreview({
     <section aria-label="Guard preview" className="glass w-full max-w-[480px] p-6 text-ink">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-sm text-muted">Incoming invoice</p>
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            Incoming invoice
+            <span className="rounded-[var(--radius-pill)] border border-accent-2/40 px-2 py-0.5 text-xs font-medium text-accent-2">
+              Unknown sender
+            </span>
+          </p>
           <p className="mt-1 font-display text-2xl font-medium">{supplier}</p>
         </div>
         <p className="num font-display text-2xl font-medium">
@@ -84,11 +89,11 @@ export function GuardPreview({
               </span>
             </p>
             <div className="mt-4 flex gap-2">
-              <button type="button" className="btn btn--sm flex-1" onClick={() => setDecision("approved")}>
-                Approve
+              <button type="button" className="btn btn--sm flex-1" onClick={() => setDecision("blocked")}>
+                Block payment
               </button>
-              <button type="button" className="btn btn--ghost btn--sm flex-1" onClick={() => setDecision("blocked")}>
-                Block
+              <button type="button" className="btn btn--ghost btn--sm flex-1" onClick={() => setDecision("approved")}>
+                Release after call
               </button>
             </div>
           </>
@@ -96,7 +101,7 @@ export function GuardPreview({
           <div className="flex items-center justify-between gap-4">
             <p className="text-sm text-ink-2">
               {decision === "approved"
-                ? "Approved after the callback. €1,000 goes to the new IBAN."
+                ? "Released after the call. €1,000 goes to the new IBAN."
                 : "Blocked. Nothing was paid."}
             </p>
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => setDecision("open")}>

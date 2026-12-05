@@ -34,11 +34,11 @@ export function Logo() {
 
 const links = [
   { href: "/demo", label: "Demo" },
-  { href: "/#proof", label: "Details" },
+  { href: "/#proof", label: "Proof log" },
   { href: "/#how-it-works", label: "How it works" },
 ]
 
-export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
+export function SiteHeader({ overlay = false, app = false }: { overlay?: boolean; app?: boolean }) {
   const session = useSession()
   const router = useRouter()
 
@@ -76,6 +76,8 @@ export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
                 Log out
               </button>
             </>
+          ) : app ? (
+            <span className="text-muted">Synthetic data</span>
           ) : (
             <>
               <Link href="/login" className="btn btn--ghost btn--sm">
