@@ -5,7 +5,8 @@
 /* Hallmark · waive 44c · .hero-orbs canvas fills the whole hero to its foot · the three.js spheres are the visual below the copy, the linter reads only DOM boxes */
 /* Hallmark · waive 79 · .hero-orbs canvas covers y 660 to the fold · the space under the actions is the sphere field, not empty */
 /* Hallmark · dropped the hero photograph · the owner found it odd and hard to read over; the hero is solid slate with one light on the product, after slash.com as a reference */
-/* Hallmark · waive 59 · section[aria-label="Why now"] is a 48px ruled strip under the hero · it reads as the hero's foot, the cited FBI IC3 2025 figure (BEC $3.046B), not a section of its own */
+/* Hallmark · waive 59 · section[aria-labelledby="why-now"] keeps a 48px pad under the hero · three cited facts read as the hero's foot; the brief asks for less scrolling, not more air */
+/* Hallmark · waive 77 · section[aria-labelledby="who"] is two ruled price rows beside a short note · the jury brief (#47) asks for one compact commercial section; pricing is a hypothesis, so it stays quiet rather than set big */
 /* Hallmark · dropped /details · #23 is another team's page; the Details nav link goes to /#proof until it ships */
 /* Hallmark · reworded "Your AI pays the invoices. A canary checks who gets paid." to "Your AI pays suppliers, never scammers." · 58 and the hero budget name it; the canary mascot is retired by request */
 /* Hallmark · reworded "“We changed banks. Please pay the new account.”", "Three answers. The AI buyer gives none of them.", "Nobody approves their own payment." to "Three steps before any payment." and "Live from the demo." · the owner asked for at most four sections and less text; the attack line lives in the hero preview */

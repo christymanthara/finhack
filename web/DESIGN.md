@@ -55,7 +55,7 @@ The locked system for Sentry's web UI. Every Hallmark run reads this first and e
 - `prefers-reduced-motion: reduce`: everything still, spheres settle once.
 
 ## Voice
-Calm and exact: what ran, what is held, what is left. One vocabulary: statuses Paid / Held / Blocked, actions Block payment / Release payment. Synthetic data only; never invent a metric, quote or logo. The one external figure (FBI IC3 2025, BEC $3.046B) is cited and linked.
+Calm and exact: what ran, what is held, what is left. One vocabulary: statuses Paid / Held / Blocked, actions Block payment / Release payment. Synthetic data only; never invent a metric, quote or logo. External facts are cited and linked where they appear: the Quistello €8,600 case (Prima Mantova), FBI IC3 2025 (BEC $3.046B), AFP 2026 (76%), ECB Verification of Payee and Regulation (EU) 2024/886. Pricing is shown only as a labelled hypothesis (#47).
 
 ## Exports
 `src/app/tokens.css` and `src/app/base.css` (scaffolded by Hallmark), classes in `src/app/globals.css`, shared chrome in `components/site-header.tsx` and `components/site-footer.tsx`.

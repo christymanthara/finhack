@@ -121,7 +121,7 @@ The proof page's report that a stored line has been changed.
 _Avoid_: tampered, invalid
 
 **Hold screen**:
-What a colleague sees for a hold: the sender, the supplier name, both IBANs, the amount, and every reason. The colleague can refuse it. Release is there only when the supplier was found.
+What a colleague sees for a hold: the sender, the supplier name, both IBANs, the amount, and every reason. The colleague can refuse it. Release is there only when the supplier was found, and its button reads "Valid supplier-approve request". The callback number from supplier memory is shown beside it. The payments list shows the Open Bank Project balances.
 _Avoid_: proof page
 
 **Scoreboard**:

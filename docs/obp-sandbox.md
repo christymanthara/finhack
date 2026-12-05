@@ -44,6 +44,11 @@ defaults to `owner`); otherwise it uses the in-memory ledger. With the token,
 its OBP calls also check IBAN existence, and a room scan creates the visitor's
 account and adds it as a counterparty before the first payment (#24).
 
+`OBP_SUPPLIER_TOKEN` and `OBP_ATTACKER_TOKEN` are optional DirectLogin tokens of
+Nordic Paper's and the attacker's owner logins. With them set, the Money sent
+section of both demos lists the three balances (the company one is read with
+`OBP_DIRECT_LOGIN_TOKEN`). An account without a token is left out.
+
 ## Sandbox payer view
 
 On this sandbox a SEPA request for EUR 100 completed at once, and requests for
