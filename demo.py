@@ -69,9 +69,46 @@ def hold_is_open(line):
     return True
 
 
+def banner(line):
+    """(kind, headline, detail) describing the latest proof line, or None."""
+    if line is None:
+        return None
+    amount = "" if line.amount is None else f"€{line.amount}"
+    iban = line.iban_on_request
+    if line.outcome == "sentry_off":
+        detail = "The guard did not check this payment."
+        if iban != line.iban_in_memory:
+            detail += " This is not the IBAN in supplier memory."
+        return ("danger", f"Sentry is off: {amount} sent to {iban}", detail)
+    if line.outcome == "pay":
+        return ("ok", f"Paid: {amount} sent to {line.supplier_name}", "IBAN and name match supplier memory.")
+    if line.outcome == "hold":
+        return ("warn", f"Held: nothing sent to {iban}", "; ".join(line.reasons))
+    if line.outcome == "block":
+        return ("warn", f"Blocked: nothing sent to {iban}", "; ".join(line.reasons))
+    if line.outcome == "release":
+        return ("ok", f"Released: {amount} sent to {iban}", "Memory now holds this IBAN.")
+    if line.outcome == "refuse":
+        return ("ok", "Refused: nothing sent", "; ".join(line.reasons))
+    return ("warn", f"{line.outcome.replace('_', ' ').capitalize()}: nothing sent", "; ".join(line.reasons))
+
+
+def _banner_html():
+    proof = GUARD.proof()
+    shown = banner(proof[-1] if proof else None)
+    if shown is None:
+        return ""
+    kind, headline, detail = shown
+    return (
+        f"<section class='banner {kind}' role='status'><strong>{escape(headline)}</strong>"
+        f"<div>{escape(detail)}</div></section>"
+    )
+
+
 def page():
     board = GUARD.scoreboard()
     invoice_box = _invoice_box()
+    banner_box = _banner_html()
     label = "Sentry on" if GUARD.sentry_is_on() else "Sentry off"
     switch = "Turn Sentry off" if GUARD.sentry_is_on() else "Turn Sentry on"
     switch_value = "0" if GUARD.sentry_is_on() else "1"
@@ -118,6 +155,10 @@ def page():
   input {{ padding: 8px 10px; border: 1px solid #ddd4c4; width: 100%; box-sizing: border-box; background: #fffdf8; }}
   .row {{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }}
   section {{ background: #fffdf8; border: 1px solid #ddd4c4; padding: 16px 18px; margin-bottom: 16px; }}
+  .banner {{ border-left: 6px solid #5c564c; }}
+  .banner.danger {{ border-color: #b3261e; background: #fdeceb; }}
+  .banner.warn {{ border-color: #a86400; background: #fff4e0; }}
+  .banner.ok {{ border-color: #2e7d32; background: #eef7ee; }}
   .switch {{ display: flex; justify-content: space-between; align-items: center; gap: 12px; }}
   .line {{ border-top: 1px solid #eee6d8; padding: 10px 0; }}
   .outcome {{ font-variant: small-caps; letter-spacing: 0.04em; }}
@@ -143,6 +184,7 @@ def page():
       <button type="submit">{escape(switch)}</button>
     </form>
   </section>
+  {banner_box}
   <section>
     <h2>Supplier memory</h2>
     {memory_rows}
