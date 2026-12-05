@@ -1,7 +1,9 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { AI_BUYER, COLLEAGUE, UNKNOWN } from "@/lib/sentry"
+import { redirect } from "next/navigation"
+import { AI_BUYER, COLLEAGUE, UNKNOWN, type ProofLine } from "@/lib/sentry"
+import { senderAtColleagueDoor } from "@/lib/colleague-session"
 import { NORDIC, NORDIC_IBAN, aiBuyer, guard, lastInvoice } from "@/lib/demo"
 
 function refresh() {
@@ -34,9 +36,15 @@ export async function uploadInvoice(formData: FormData) {
   refresh()
 }
 
+// The switch, Release and Refuse are the colleague door (ADR 0002, ADR 0011).
+// The sender comes from the session cookie: `colleague` only with a live
+// colleague session, otherwise `unknown`. The guard ignores anyone but a
+// colleague, so the AI buyer path and the attack form cannot use them.
 export async function setSentry(formData: FormData) {
-  guard.setSentry(formData.get("on") === "1", COLLEAGUE)
+  const sender = await senderAtColleagueDoor()
+  guard.setSentry(formData.get("on") === "1", sender)
   refresh()
+  if (sender !== COLLEAGUE) redirect("/login")
 }
 
 export async function submitAttack(formData: FormData) {
@@ -47,20 +55,23 @@ export async function submitAttack(formData: FormData) {
 }
 
 export async function releaseHold(formData: FormData) {
-  await colleagueAct(formData, (line) => guard.release(line, COLLEAGUE))
+  await colleagueAct(formData, (line, sender) => guard.release(line, sender))
 }
 
 export async function refuseHold(formData: FormData) {
-  await colleagueAct(formData, (line) => guard.refuse(line, COLLEAGUE))
+  await colleagueAct(formData, (line, sender) => guard.refuse(line, sender))
 }
 
 async function colleagueAct(
   formData: FormData,
-  action: (line: ReturnType<typeof guard.proof>[number]) => void | Promise<void>,
+  action: (line: ProofLine, sender: string) => void | Promise<void>,
 ) {
+  const sender = await senderAtColleagueDoor()
   const id = Number(formData.get("id"))
-  if (!Number.isInteger(id)) return
-  const line = guard.proof().find((item) => item.id === id)
-  if (line) await action(line)
+  const line = Number.isInteger(id)
+    ? guard.proof().find((item) => item.id === id)
+    : undefined
+  if (line) await action(line, sender)
   refresh()
+  if (sender !== COLLEAGUE) redirect("/login")
 }

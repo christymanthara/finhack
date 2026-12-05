@@ -1,15 +1,16 @@
 "use client"
 
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
-import { logIn, signUp } from "@/lib/session"
+import { logInColleague } from "@/app/colleague-actions"
 
 type Mode = "login" | "signup"
 type Errors = Partial<Record<"company" | "email" | "password" | "form", string>>
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+// Both forms are the colleague door (ADR 0011). The server checks the colleague
+// password; these checks only save a round trip.
 function validate(mode: Mode, data: FormData): Errors {
   const errors: Errors = {}
   const company = String(data.get("company") ?? "").trim()
@@ -19,8 +20,7 @@ function validate(mode: Mode, data: FormData): Errors {
     errors.company = "Enter your company name, at least 2 characters."
   if (!email) errors.email = "Enter your work email."
   else if (!EMAIL.test(email)) errors.email = "Enter an email like name@company.com."
-  if (!password) errors.password = "Enter a password."
-  else if (password.length < 8) errors.password = "Use at least 8 characters."
+  if (!password) errors.password = "Enter the colleague password."
   return errors
 }
 
@@ -37,18 +37,23 @@ export function AuthForm({ mode }: { mode: Mode }) {
     setErrors(found)
     if (Object.keys(found).length > 0) return
     setBusy(true)
-    const email = String(data.get("email")).trim()
-    if (signup) {
-      await signUp(String(data.get("company")).trim(), email)
-    } else {
-      const problem = await logIn(email)
-      if (problem) {
-        setErrors({ form: problem })
-        setBusy(false)
-        return
-      }
+    let problem: string | null
+    try {
+      problem = await logInColleague({
+        email: String(data.get("email")).trim(),
+        password: String(data.get("password")),
+        company: signup ? String(data.get("company")).trim() : undefined,
+      })
+    } catch {
+      problem = "Could not reach the server. Try again."
+    }
+    if (problem) {
+      setErrors({ form: problem })
+      setBusy(false)
+      return
     }
     router.push("/demo")
+    router.refresh()
   }
 
   return (
@@ -70,20 +75,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
       />
       <Field
         id="password"
-        label="Password"
+        label="Colleague password"
         type="password"
-        autoComplete={signup ? "new-password" : "current-password"}
+        autoComplete="current-password"
         error={errors.password}
-        hint={signup ? "At least 8 characters. This demo never stores or sends it." : undefined}
+        hint="Printed in the terminal running Sentry, or set with COLLEAGUE_PASSWORD."
       />
       {errors.form ? (
         <p role="alert" className="text-sm text-error">
-          {errors.form}{" "}
-          {!signup ? (
-            <Link href="/signup" className="link">
-              Create an account
-            </Link>
-          ) : null}
+          {errors.form}
         </p>
       ) : null}
       <button type="submit" className="btn mt-1" aria-busy={busy} disabled={busy}>

@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { ColleagueOnly } from "@/components/colleague-only"
 import { IbanField } from "@/components/iban-field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -20,6 +21,7 @@ import {
   submitAttack,
   uploadInvoice,
 } from "@/app/actions"
+import { currentColleague } from "@/lib/colleague-session"
 import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen, lastInvoice } from "@/lib/demo"
 import type { ProofLine } from "@/lib/sentry"
 
@@ -39,6 +41,7 @@ export default function Home() {
 
 async function Demo() {
   await connection()
+  const colleague = (await currentColleague()) !== null
   const board = guard.scoreboard()
   const on = guard.sentryIsOn()
   const memory = guard.supplier(NORDIC)
@@ -82,12 +85,14 @@ async function Demo() {
               Off means the guard does not run.
             </p>
           </div>
-          <form action={setSentry}>
-            <input type="hidden" name="on" value={on ? "0" : "1"} />
-            <Button type="submit">
-              {on ? "Turn Sentry off" : "Turn Sentry on"}
-            </Button>
-          </form>
+          <ColleagueOnly colleague={colleague} action="turn Sentry on or off">
+            <form action={setSentry}>
+              <input type="hidden" name="on" value={on ? "0" : "1"} />
+              <Button type="submit">
+                {on ? "Turn Sentry off" : "Turn Sentry on"}
+              </Button>
+            </form>
+          </ColleagueOnly>
         </CardContent>
       </Card>
 
@@ -166,7 +171,9 @@ async function Demo() {
           {holds.length === 0 ? (
             <p className="text-muted-foreground">Nothing on hold.</p>
           ) : (
-            holds.map((line) => <HoldCard key={line.id} line={line} />)
+            holds.map((line) => (
+              <HoldCard key={line.id} line={line} colleague={colleague} />
+            ))
           )}
         </CardContent>
       </Card>
@@ -260,7 +267,7 @@ function ProofRow({ line }: { line: ProofLine }) {
   )
 }
 
-function HoldCard({ line }: { line: ProofLine }) {
+function HoldCard({ line, colleague }: { line: ProofLine; colleague: boolean }) {
   const callback = guard.supplier(line.supplierName)?.callbackNumber
   return (
     <article className="flex flex-col gap-2 border-t pt-4 first:border-t-0 first:pt-0">
@@ -280,20 +287,22 @@ function HoldCard({ line }: { line: ProofLine }) {
           <li key={reason}>{reason}</li>
         ))}
       </ul>
-      <div className="flex gap-2">
-        {line.releaseAvailable ? (
-          <form action={releaseHold}>
+      <ColleagueOnly colleague={colleague} action="release or refuse a hold">
+        <div className="flex gap-2">
+          {line.releaseAvailable ? (
+            <form action={releaseHold}>
+              <input type="hidden" name="id" value={line.id} />
+              <Button type="submit">Release</Button>
+            </form>
+          ) : null}
+          <form action={refuseHold}>
             <input type="hidden" name="id" value={line.id} />
-            <Button type="submit">Release</Button>
+            <Button type="submit" variant="outline">
+              Refuse
+            </Button>
           </form>
-        ) : null}
-        <form action={refuseHold}>
-          <input type="hidden" name="id" value={line.id} />
-          <Button type="submit" variant="outline">
-            Refuse
-          </Button>
-        </form>
-      </div>
+        </div>
+      </ColleagueOnly>
     </article>
   )
 }
