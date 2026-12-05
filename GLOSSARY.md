@@ -45,8 +45,16 @@ A logged-in person at the company.
 _Avoid_: human, user, agent
 
 **Unknown**:
-A sender that is neither the AI buyer nor a colleague.
+A sender that is neither the AI buyer nor a colleague. A request that claims to be from the AI buyer but fails the signature check is also unknown.
 _Avoid_: attacker, anonymous, judge
+
+**Signature**:
+The proof the AI buyer attaches to a payment request: an Ed25519 signature over the supplier name, IBAN and amount, with a timestamp and a one-time number. A missing, bad, changed, stale or replayed signature makes the sender unknown. It is optional: a guard built without a verifier sets the sender by the door alone (ADR 0002).
+_Avoid_: token, password
+
+**Consent**:
+A person's grant for one agent on one account. Only the key of an agent that holds a Consent may sign for the AI buyer. The prototype records Consents in `signing.py`; the real grant through Open Bank Project is issue #18.
+_Avoid_: permission, login
 
 **Guard**:
 The authority outside the AI buyer. The guard's decisions are pay, hold, and block, and the AI buyer cannot make them.
