@@ -16,14 +16,12 @@ from pathlib import Path
 import obp_iban
 from invoice_reader import InvoiceRead, submit_invoice
 from iban_rules import iban_format_table_json
+from obp import ATTACKER_IBAN
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
 
 NORDIC = "Nordic Paper"
 NORDIC_IBAN = "IT60X0542811101000000123456"
-# The attacker's IBAN must be a real Open Bank Project account, or the request is
-# rejected as invalid before it reaches the guard (see "Invalid IBAN" in GLOSSARY.md).
-# Replace this with the sandbox attacker account from issue #1 (or set ATTACKER_IBAN).
-ATTACK_HINT = os.environ.get("ATTACKER_IBAN", "DE89370400440532013000")
+ATTACK_HINT = os.environ.get("ATTACKER_IBAN", ATTACKER_IBAN)
 AMOUNT = 1000
 CALLBACK = "+39 02 1234 567"
 
