@@ -42,6 +42,7 @@ export type ProofLine = {
   transactionId: string | null
   previousHash: string
   hash: string
+  recordedAt: string
 }
 
 export type Bank = {
@@ -66,6 +67,7 @@ function lineHash(line: ProofBody) {
     reasons: line.reasons,
     releaseAvailable: line.releaseAvailable,
     transactionId: line.transactionId,
+    recordedAt: line.recordedAt,
   })
   return createHash("sha256").update(payload).digest("hex")
 }
@@ -112,6 +114,14 @@ export class Sentry {
 
   supplier(name: string) {
     return this.suppliers.get(name)
+  }
+
+  supplierMemory() {
+    return [...this.suppliers.values()]
+  }
+
+  scamList() {
+    return [...this.scamIbans]
   }
 
   async submit(sender: string, supplierName: string, iban: string) {
@@ -319,7 +329,10 @@ export class Sentry {
   }
 
   private record(
-    fields: Omit<ProofLine, "id" | "hash" | "previousHash" | "releaseAvailable" | "transactionId"> & {
+    fields: Omit<
+      ProofLine,
+      "id" | "hash" | "previousHash" | "releaseAvailable" | "transactionId" | "recordedAt"
+    > & {
       releaseAvailable?: boolean
       transactionId?: string | null
     },
@@ -331,6 +344,7 @@ export class Sentry {
       ...fields,
       id: this.lines.length + 1,
       previousHash,
+      recordedAt: new Date().toISOString(),
     }
     const line: ProofLine = { ...body, hash: lineHash(body) }
     this.lines.push(line)
