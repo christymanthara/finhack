@@ -14,7 +14,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
-BASE_URL = "https://apisandbox.openbankproject.com"
+SANDBOX_URL = "https://apisandbox.openbankproject.com"
+BASE_URL = SANDBOX_URL
 BANK_ID = "sentry-hackathon"
 VIEW_ID = "owner"
 BUYER_ACCOUNT_ID = "sentry-buyer"
@@ -33,6 +34,17 @@ ENV_FILE = Path(__file__).with_name(".env")
 DEFAULT_CHALLENGE_TTL = 600
 OBP_REQUEST_TIMEOUT = 15
 NEXT_CHALLENGE_PENDING = "OBP-40019"
+# The sandbox's DUMMY SCA method expects this fixed OTP. It is not a real one-time password.
+SANDBOX_CHALLENGE_ANSWER = "123"
+TRANSACTION_REQUEST_CHALLENGE = "OBP_TRANSACTION_REQUEST_CHALLENGE"
+CREATE_REQUEST_ACTIONS = frozenset({
+    "can_add_transaction_request_to_any_account",
+    "can_add_transaction_request_to_beneficiary",
+})
+SELF_APPROVAL_ACTIONS = frozenset({
+    "can_answer_transaction_request_challenge",
+    "can_bypass_maker_checker_separation",
+})
 
 
 class ObpError(Exception):
@@ -166,23 +178,57 @@ def _account_path(bank_id, account_id, view_id):
     return f"/banks/{bank_id}/accounts/{account_id}/{view_id}"
 
 
-def _require_checker_view(opener, authorization, view_id):
+def _view_actions(opener, authorization, view_id, read_view_id=None):
+    """Read the buyer account, through read_view_id if given: view_id's actions and the attributes."""
     account = request_json(
-        opener, f"/obp/v6.0.0{_account_path(BANK_ID, BUYER_ACCOUNT_ID, view_id)}/account",
+        opener, f"/obp/v6.0.0{_account_path(BANK_ID, BUYER_ACCOUNT_ID, read_view_id or view_id)}/account",
         "Checking the approval view", authorization,
     )
-    views = account.get("views_available", [])
-    actions = next((v.get("allowed_actions", []) for v in views if v.get("view_id") == view_id), [])
+    if not isinstance(account, dict) or account.get("id") != BUYER_ACCOUNT_ID:
+        return None, {}
+    views = account.get("views_available")
+    actions = next((
+        v.get("allowed_actions") for v in (views if isinstance(views, list) else [])
+        if isinstance(v, dict) and v.get("view_id") == view_id
+    ), None)
+    attributes = account.get("account_attributes")
+    attributes = {
+        a.get("name"): a.get("value") for a in (attributes if isinstance(attributes, list) else [])
+        if isinstance(a, dict)
+    }
+    if not isinstance(actions, list):
+        return None, attributes
+    return frozenset(a for a in actions if isinstance(a, str)), attributes
+
+
+def _require_checker_view(opener, authorization, view_id):
+    actions, _ = _view_actions(opener, authorization, view_id)
+    actions = actions or frozenset()
     if (
-        account.get("id") != BUYER_ACCOUNT_ID
-        or "can_answer_transaction_request_challenge" not in actions
+        "can_answer_transaction_request_challenge" not in actions
         or "can_bypass_maker_checker_separation" in actions
-        or not {
-            "can_add_transaction_request_to_any_account",
-            "can_add_transaction_request_to_beneficiary",
-        }.intersection(actions)
+        or not CREATE_REQUEST_ACTIONS.intersection(actions)
     ):
         raise ObpError(f"OBP view {view_id} must allow challenge answers and enforce maker-checker separation.")
+
+
+def _require_sandbox_payer_view(opener, authorization, view_id):
+    """Check that OBP lets the signed-in maker approve their own request through view_id.
+
+    OBP allows that only on a view with can_bypass_maker_checker_separation, and
+    only one answer is required while REQUIRED_CHALLENGE_ANSWERS is unset or 1.
+    The account is read through owner, which lists every view the maker holds.
+    """
+    actions, attributes = _view_actions(opener, authorization, view_id, VIEW_ID)
+    if actions is None:
+        raise ObpError(f"The signed-in user does not hold OBP view {view_id} on the buyer account.")
+    missing = sorted(SELF_APPROVAL_ACTIONS - actions)
+    if not CREATE_REQUEST_ACTIONS.intersection(actions):
+        missing.append("can_add_transaction_request_to_beneficiary")
+    if missing:
+        raise ObpError(f"OBP view {view_id} does not permit sandbox self-approval. Missing: {', '.join(missing)}.")
+    if str(attributes.get("REQUIRED_CHALLENGE_ANSWERS", "1")).strip() != "1":
+        raise ObpError("The buyer account requires more than one challenge answer. Use separate checkers.")
 
 
 def _prompt_checker_otp(checker, amount):
@@ -229,11 +275,20 @@ class ObpBank:
         self, opener, authorization, supplier_name, *, maker_user_id=None,
         checkers=(), answer_challenge=None, challenge_ttl_seconds=DEFAULT_CHALLENGE_TTL,
         bank_id=BANK_ID, account_id=BUYER_ACCOUNT_ID, view_id=VIEW_ID, currency="EUR",
+        sandbox_self_approval=False, read_view_id=None,
     ):
         self._bank_id = bank_id
         self._account_id = account_id
         self._account_path = f"/obp/v5.1.0{_account_path(bank_id, account_id, view_id)}"
+        # Balance and pending requests are read through read_view_id: a payer view may only write.
+        self._read_path = f"/obp/v5.1.0{_account_path(bank_id, account_id, read_view_id or view_id)}"
         self._currency = currency
+        if sandbox_self_approval and (
+            BASE_URL != SANDBOX_URL or bank_id != BANK_ID or not maker_user_id or checkers
+        ):
+            raise ObpError("Sandbox self-approval needs the OBP sandbox, the Sentry bank and one known maker.")
+        self._sandbox_self_approval = sandbox_self_approval
+        self._maker_user_id = maker_user_id
         self._checkers = {}
         checker_tokens = set()
         for checker in checkers:
@@ -266,19 +321,30 @@ class ObpBank:
     def balance(self):
         """Return the company account balance when OBP makes it available."""
         try:
-            data = self._request(f"{self._account_path}/account", "Reading the company balance", self._authorization)
+            data = self._request(f"{self._read_path}/account", "Reading the company balance", self._authorization)
             balance = data["balance"]
             return balance["currency"], float(balance["amount"])
         except (ObpError, KeyError, TypeError, ValueError):
             return None
 
     @classmethod
-    def from_terminal(cls, supplier_name, checker_views=(), challenge_ttl_seconds=DEFAULT_CHALLENGE_TTL):
+    def from_terminal(cls, supplier_name, checker_views=(), challenge_ttl_seconds=DEFAULT_CHALLENGE_TTL,
+                      payer_view=None):
+        if payer_view and checker_views:
+            raise ObpError("Use either a sandbox payer view or separate checker views, not both.")
         if not sys.stdin.isatty():
             raise ObpError("Run the OBP demo directly in a terminal to sign in securely.")
         opener = build_opener(NoRedirects())
         key = read_consumer_key(ENV_FILE)
         authorization = prompt_direct_login(opener, key, "Company maker")
+        if payer_view:
+            maker_user_id = _session_user_id(opener, authorization)
+            _require_sandbox_payer_view(opener, authorization, payer_view)
+            return cls(
+                opener, authorization, supplier_name, maker_user_id=maker_user_id,
+                view_id=payer_view, read_view_id=VIEW_ID, challenge_ttl_seconds=challenge_ttl_seconds,
+                sandbox_self_approval=True,
+            )
         maker_user_id = _session_user_id(opener, authorization) if checker_views else None
         checkers = []
         for view_id in checker_views:
@@ -315,7 +381,7 @@ class ObpBank:
     def check_pending_payment(self, iban, amount):
         """Check the buyer's request list without creating a payment."""
         result = self._request(
-            f"{self._account_path}/transaction-requests",
+            f"{self._read_path}/transaction-requests",
             "Checking for pending SEPA requests", self._authorization,
         )
         rows = result.get("transaction_requests") if isinstance(result, dict) else None
@@ -372,6 +438,8 @@ class ObpBank:
             challenges = [result["challenge"]]
         if not isinstance(challenges, list):
             challenges = []
+        if self._sandbox_self_approval:
+            return self._answer_sandbox_challenge(request_id, challenges, started)
         eligible = [
             challenge for challenge in challenges
             if isinstance(challenge, dict) and challenge.get("user_id") in self._checkers
@@ -412,6 +480,28 @@ class ObpBank:
             if not isinstance(result, dict) or result.get("status") != "NEXT_CHALLENGE_PENDING":
                 return result
         raise ObpError(f"SEPA request {request_id} still needs more authorized checker approvals.")
+
+    def _answer_sandbox_challenge(self, request_id, challenges, started):
+        """Answer the one challenge OBP assigned to the maker, once, with the sandbox OTP."""
+        challenge = challenges[0] if len(challenges) == 1 else None
+        if not isinstance(challenge, dict) or challenge.get("user_id") != self._maker_user_id:
+            raise ObpError(f"SEPA request {request_id} needs an approval the sandbox payer cannot give. It remains pending.")
+        challenge_id = challenge.get("id")
+        if (
+            not isinstance(challenge_id, str) or not challenge_id.strip()
+            or challenge.get("challenge_type", TRANSACTION_REQUEST_CHALLENGE) != TRANSACTION_REQUEST_CHALLENGE
+            or challenge.get("allowed_attempts") == 0
+        ):
+            raise ObpError(f"OBP did not return an answerable sandbox challenge for SEPA request {request_id}.")
+        if monotonic() >= started + self._challenge_ttl - OBP_REQUEST_TIMEOUT:
+            raise ObpError(f"Too little time remains to approve SEPA request {request_id}.")
+        return self._request(
+            f"{self._account_path}/transaction-request-types/SEPA/transaction-requests/{request_id}/challenge",
+            f"Answering the sandbox challenge for SEPA request {request_id}",
+            self._authorization,
+            method="POST",
+            body={"id": challenge_id, "answer": SANDBOX_CHALLENGE_ANSWER},
+        )
 
 
 def main():

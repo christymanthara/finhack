@@ -583,19 +583,26 @@ def main():
                         help="OBP view for a separate checker login; repeat for additional checkers")
     parser.add_argument("--obp-challenge-ttl", type=int, default=DEFAULT_CHALLENGE_TTL,
                         help="OBP challenge lifetime in seconds")
+    parser.add_argument("--obp-payer-view",
+                        help="sandbox only: OBP view that lets the company maker answer its own "
+                             "sandbox challenge with the sandbox OTP")
     parser.add_argument("--obp-preflight", action="store_true",
-                        help="verify checker sessions and check for a pending Nordic Paper payment")
+                        help="verify the OBP approval sessions and check for a pending Nordic Paper payment")
     args = parser.parse_args()
-    if args.obp_checker_view and not args.obp:
-        parser.error("--obp-checker-view requires --obp")
-    if args.obp_preflight and not args.obp_checker_view:
-        parser.error("--obp-preflight requires separate checker sessions via --obp-checker-view")
+    if (args.obp_checker_view or args.obp_payer_view) and not args.obp:
+        parser.error("--obp-checker-view and --obp-payer-view require --obp")
+    if args.obp_checker_view and args.obp_payer_view:
+        parser.error("use either --obp-payer-view or --obp-checker-view, not both")
+    if args.obp_preflight and not (args.obp_checker_view or args.obp_payer_view):
+        parser.error("--obp-preflight requires --obp-payer-view or --obp-checker-view")
     if args.obp:
         try:
-            BANK = ObpBank.from_terminal(NORDIC, args.obp_checker_view, args.obp_challenge_ttl)
+            BANK = ObpBank.from_terminal(
+                NORDIC, args.obp_checker_view, args.obp_challenge_ttl, payer_view=args.obp_payer_view,
+            )
             if args.obp_preflight:
                 BANK.check_pending_payment(NORDIC_PAPER_IBAN, NORDIC_SUPPLIER.amount)
-                print("OBP checker sessions verified. No matching payment is pending.")
+                print("OBP approval sessions verified. No matching payment is pending.")
                 return 0
         except ObpError as error:
             report_obp_error(error)
