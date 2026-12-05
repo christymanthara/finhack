@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { connection } from "next/server"
 import { IbanField } from "@/components/iban-field"
-import { StatusOrbs } from "@/components/demo/status-orbs"
+import { StatusShield } from "@/components/demo/status-shield"
 import {
   paySeeded,
   refuseHold,
@@ -53,14 +53,14 @@ async function Demo() {
     <main className={`demo flex flex-1 flex-col ${on ? "" : "demo--off"}`}>
       <div className="container flex flex-col gap-10 py-10 lg:py-14">
         <header className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
-          <div className="flex flex-col gap-4">
+          <div className="demo-intro flex flex-col gap-4">
             <h1 className="max-w-[16ch] text-[clamp(2.25rem,4vw,3.5rem)]">Try to scam the AI buyer.</h1>
             <p className="lead max-w-[46ch] text-ink-2">
               Nordic Paper is in supplier memory. Pay it honestly, then send a fake invoice, then
               switch Sentry off and send it again.
             </p>
           </div>
-          <StatusOrbs on={on} />
+          <StatusShield on={on} />
         </header>
 
         <Guide steps={guideSteps(proof)} />
@@ -68,7 +68,7 @@ async function Demo() {
         <section
           id="sentry-switch"
           aria-label="Sentry switch"
-          className={`switch-bar flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between ${on ? "" : "switch-bar--off"}`}
+          className={`reveal switch-bar flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between ${on ? "" : "switch-bar--off"}`}
         >
           <div className="flex items-center gap-4">
             <span className={`status-pill ${on ? "status-pill--on" : "status-pill--off"}`}>
@@ -85,7 +85,7 @@ async function Demo() {
           </form>
         </section>
 
-        <dl className="grid border-y border-rule sm:grid-cols-2 sm:divide-x sm:divide-rule">
+        <dl className="reveal grid border-y border-rule sm:grid-cols-2 sm:divide-x sm:divide-rule">
           <div className="flex items-baseline justify-between gap-6 py-6 sm:pr-8">
             <dt className="text-ink-2">Attacks blocked</dt>
             <dd className="num overflow-hidden font-display text-6xl font-medium sm:text-7xl">
@@ -178,7 +178,7 @@ async function Demo() {
           </section>
         ) : null}
 
-        <section aria-labelledby="on-hold" className="flex flex-col gap-4">
+        <section aria-labelledby="on-hold" className="reveal flex flex-col gap-4">
           <div className="flex items-baseline gap-3">
             <h2 id="on-hold" className="text-2xl">On hold</h2>
             {holds.length > 0 ? <span className="num text-muted">{holds.length}</span> : null}
@@ -194,7 +194,7 @@ async function Demo() {
           )}
         </section>
 
-        <section aria-labelledby="proof" className="flex flex-col gap-4">
+        <section aria-labelledby="proof" className="reveal flex flex-col gap-4">
           <h2 id="proof" className="text-2xl">Proof page</h2>
           {proof.length === 0 ? (
             <p className="text-muted">No payments yet.</p>
@@ -207,7 +207,7 @@ async function Demo() {
           )}
         </section>
 
-        <section aria-labelledby="money" className="flex flex-col gap-4">
+        <section aria-labelledby="money" className="reveal flex flex-col gap-4">
           <h2 id="money" className="text-2xl">Money sent</h2>
           {bank.sent.length === 0 ? (
             <p className="text-muted">No money has moved.</p>
@@ -255,7 +255,7 @@ function guideSteps(proof: ProofLine[]): Step[] {
 function Guide({ steps }: { steps: Step[] }) {
   const current = steps.findIndex((s) => !s.done)
   return (
-    <nav aria-label="How to run the demo">
+    <nav aria-label="How to run the demo" className="reveal">
       <ol className="grid gap-px overflow-hidden rounded-[var(--radius-card)] border border-rule bg-rule md:grid-cols-3">
         {steps.map((step, i) => {
           const state = step.done ? "done" : i === current ? "now" : "later"

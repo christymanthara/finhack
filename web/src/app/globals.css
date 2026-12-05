@@ -200,3 +200,13 @@
 }
 @media (prefers-reduced-motion: reduce) { .guide-step, .guide-step__mark, .switch-bar, .demo, .status-orbs { transition: none; } }
 [id] { scroll-margin-top: 96px; }
+/* demo scroll motion: the intro eases up and away, the guide steps rise one after another */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .demo-intro { animation: hero-away linear both; animation-timeline: scroll(root); animation-range: 0 60vh; }
+    .guide-step { animation: reveal linear both; animation-timeline: view(); }
+    .guide-step:nth-child(1) { animation-range: entry 0% cover 22%; }
+    .guide-step:nth-child(2) { animation-range: entry 10% cover 30%; }
+    .guide-step:nth-child(3) { animation-range: entry 20% cover 38%; }
+  }
+}
