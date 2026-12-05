@@ -80,3 +80,30 @@ def test_a_bad_seed_is_refused(tmp_path):
     path.write_text(json.dumps(seed))
     with pytest.raises(ValueError):
         load_seed(path)
+
+
+def test_the_banner_says_money_was_sent_when_sentry_is_off():
+    import demo
+
+    seed, bank, sentry = guard_from_seed()
+    sentry.set_sentry(False, COLLEAGUE)
+    sentry.submit(UNKNOWN, "Nordic Paper", seed.attacker_iban)
+
+    kind, headline, detail = demo.banner(sentry.proof()[-1])
+    assert kind == "danger"
+    assert "Sentry is off" in headline and seed.attacker_iban in headline and "€1000" in headline
+    assert "not the IBAN in supplier memory" in detail
+
+
+def test_the_banner_for_each_outcome():
+    import demo
+
+    seed, bank, sentry = guard_from_seed()
+    sentry.submit(AI_BUYER, "Nordic Paper", seed.suppliers[0].iban)
+    assert demo.banner(sentry.proof()[-1])[0] == "ok"
+    sentry.submit(UNKNOWN, "Nordic Paper", seed.attacker_iban)
+    kind, headline, _ = demo.banner(sentry.proof()[-1])
+    assert kind == "warn" and headline.startswith("Held")
+    sentry.release(sentry.proof()[-1], COLLEAGUE)
+    assert demo.banner(sentry.proof()[-1])[1].startswith("Released")
+    assert demo.banner(None) is None
