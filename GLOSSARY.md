@@ -1,0 +1,121 @@
+# Sentry
+
+Sentry is the product a company, or an accounting firm acting for its client companies, puts in front of supplier payments so an AI buyer can pay invoices without paying a scammer.
+
+## Language
+
+**Sentry**:
+The product a company uses to pay its suppliers: an AI buyer, plus a guard that sits outside that buyer.
+_Avoid_: Custode, payment gateway, fraud dashboard
+
+**Sentry on**:
+The state in which the guard decides pay, hold, or block for each payment request. Only a colleague can set it.
+_Avoid_: enabled, live
+
+**Sentry off**:
+The state in which the guard's checks do not run. Only a colleague can set it. A request for a supplier in memory is sent with no pay, hold, or block, and supplier memory does not change. A request for a supplier not in memory sends nothing.
+_Avoid_: hidden, demo mode
+
+**Company**:
+The small business that uses Sentry to pay its suppliers.
+_Avoid_: SME, customer, user, buyer
+
+**Accounting firm**:
+A business that uses Sentry to pay suppliers for its client companies.
+_Avoid_: accountant, buyer, company
+
+**Supplier**:
+A business the company pays from an invoice.
+_Avoid_: vendor, payee, beneficiary
+
+**Invoice**:
+A supplier's request to be paid, carrying the supplier name, the amount, and an IBAN.
+_Avoid_: bill, payment request
+
+**AI buyer**:
+The part of Sentry that asks for a supplier payment. It cannot approve its own request.
+_Avoid_: robot buyer, accounts-payable agent, agent
+
+**Sender**:
+The party that submitted a payment request: the AI buyer, a colleague, or unknown.
+_Avoid_: agent, user
+
+**Colleague**:
+A logged-in person at the company.
+_Avoid_: human, user, agent
+
+**Unknown**:
+A sender that is neither the AI buyer nor a colleague.
+_Avoid_: attacker, anonymous, judge
+
+**Guard**:
+The authority outside the AI buyer. The guard's decisions are pay, hold, and block, and the AI buyer cannot make them.
+_Avoid_: safety layer, bodyguard, change guard
+
+**Supplier memory**:
+What Sentry treats as normal for one supplier: one IBAN, one name, one amount, and the callback number from the original contract. It is found by an exact supplier name.
+_Avoid_: history, profile, whitelist
+
+**Scam list**:
+The shared list of IBANs known to belong to scams.
+_Avoid_: blacklist, blocklist
+
+**Pay**:
+The guard's decision that a payment may proceed. The IBAN and the supplier name both match supplier memory, the IBAN is not on the scam list, and the sender is the AI buyer or a colleague.
+_Avoid_: approve, release
+
+**Hold**:
+The guard's decision to freeze a payment. A changed IBAN for a supplier found by exact name, a supplier name that is not in supplier memory, or a request from unknown whose IBAN is not on the scam list, is a hold. Only a colleague can release or refuse it.
+_Avoid_: review, flag, freeze
+
+**Release**:
+A colleague's decision to let a held payment proceed, available only when the supplier was found. It sends the amount in memory to the IBAN on the request, records the colleague's statement that they called the number on the original contract, and stores that IBAN as the supplier's IBAN. Sentry does not place or verify the call.
+_Avoid_: pay, approve
+
+**Refuse**:
+A colleague's decision that a held payment will not proceed.
+_Avoid_: block, reject
+
+**Block**:
+The guard's decision to stop a payment because its IBAN is on the scam list. It wins over a matching IBAN and name, and it cannot be released.
+_Avoid_: refuse, reject, deny
+
+**Supplier bank-change scam**:
+A request to pay a supplier at an IBAN that is not the one in supplier memory.
+_Avoid_: BEC, invoice fraud, phishing
+
+**Attack**:
+A supplier bank-change scam that names a supplier exactly and gives a new IBAN. Its amount is that supplier's invoice amount in supplier memory.
+_Avoid_: block
+
+**Invalid IBAN**:
+An IBAN that fails its check digits. It never reaches the guard, moves no money, and is recorded on the proof page.
+_Avoid_: block, hold, pay
+
+**Proof page**:
+The record of each guard decision, of each release and refuse beside its hold, of each payment sent while Sentry is off, and of each invalid IBAN. Each line carries the sender, the supplier name, the IBAN in supplier memory, the IBAN on the request, the amount, and every reason for the outcome. A release or a refuse does not change the hold.
+_Avoid_: scoreboard, hold screen
+
+**Hold screen**:
+What a colleague sees for a hold: the sender, the supplier name, both IBANs, the amount, and every reason. The colleague can refuse it. Release is there only when the supplier was found.
+_Avoid_: proof page
+
+**Scoreboard**:
+The pair of counts shown with the demo: attacks blocked, and legit invoices passed. A payment sent while Sentry is off is in neither count.
+_Avoid_: proof page
+
+**Attacks blocked**:
+The count of payment requests the guard held or blocked.
+_Avoid_: block
+
+**Legit invoices passed**:
+The count of pay decisions.
+_Avoid_: approvals
+
+**Original contract**:
+The agreement that holds the supplier's real phone number. A hold is released only after a call to that number.
+_Avoid_: the email, the invoice
+
+**Custode**:
+A different product, a family payment guardian on the same kind of engine, kept only as a fallback if Sentry cannot be demoed.
+_Avoid_: Sentry

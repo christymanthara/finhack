@@ -1,0 +1,3 @@
+# Build Sentry
+
+We build Sentry for Hack The Transaction. Sentry is the whole product: an AI buyer plus a guard that sits outside the buyer. A generic payment gateway is too big, not niche, and Stripe already does it. Custode, a family payment guardian, is a real problem but harder to sell and harder to demo, so it stays a fallback on the same engine. A fraud scoring dashboard is crowded, and judges have seen it many times. Sentry is narrow, sellable, and can be demoed with a live attack, and it covers the three challenge questions: an agent can pay while a human stays in control, fraud is caught without blocking honest payments, and a human and an agent are told apart.
