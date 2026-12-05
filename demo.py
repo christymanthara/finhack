@@ -7,11 +7,12 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
+from obp import ATTACKER_IBAN, NORDIC_PAPER_IBAN
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
 
 NORDIC = "Nordic Paper"
-NORDIC_IBAN = "IT60X0542811101000000123456"
-ATTACK_HINT = "DE89370400440532013000"
+NORDIC_IBAN = NORDIC_PAPER_IBAN
+ATTACK_HINT = ATTACKER_IBAN
 AMOUNT = 1000
 CALLBACK = "+39 02 1234 567"
 
