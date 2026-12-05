@@ -167,10 +167,13 @@ def page():
     holds = holds or "<p class='empty'>Nothing on hold.</p>"
     error_box = f"<section><strong>Bank error</strong><div>{escape(LAST_ERROR)}</div></section>" if LAST_ERROR else ""
     balance_box = ""
-    if hasattr(BANK, "balance"):
-        balance = BANK.balance()
-        if balance:
-            balance_box = f"<div class='sub'>OBP company account balance: {balance[1]:,.2f} {escape(balance[0])}</div>"
+    rows = obp_bank.balances()
+    if rows:
+        items = "".join(
+            f"<li>{escape(label)}: {amount:,.2f} {escape(currency)}</li>"
+            for label, (currency, amount) in rows
+        )
+        balance_box = f"<div class='sub'>OBP balances</div><ul>{items}</ul>"
     senders = [
         line for line in GUARD.proof() if line.outcome in ("pay", "release", "sentry_off")
     ]
@@ -437,15 +440,16 @@ def _proof_row(line):
 def _hold_card(line):
     supplier = GUARD.supplier(line.supplier_name)
     callback = supplier.callback_number if supplier else CALLBACK
+    amount = "—" if line.amount is None else f"€{line.amount}"
     reasons = "".join(f"<li>{escape(reason)}</li>" for reason in line.reasons)
     release = ""
     if line.release_available:
         release = f"""<form method="post" action="/release" style="display:inline">
           <input type="hidden" name="id" value="{line.id}">
-          <button type="submit">Release</button>
+          <button type="submit">Valid supplier-approve request</button>
         </form>"""
     return f"""<div class="line">
-      <div>{escape(line.supplier_name)} · {escape(line.sender)}{_stage_tag(line)}</div>
+      <div>{escape(line.supplier_name)} · {escape(line.sender)} · {amount}{_stage_tag(line)}</div>
       <div>Memory {escape(line.iban_in_memory or "—")}</div>
       <div>Request {escape(line.iban_on_request)}</div>
       <div>Callback {escape(callback)}</div>
