@@ -31,7 +31,7 @@ function Hero() {
       <HeroOrbs />
       <div className="container grid min-h-[calc(100svh-4rem)] grid-cols-[minmax(0,1fr)] items-center gap-12 py-16 lg:max-h-[836px] lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:grid-cols-[minmax(0,1fr)_480px] lg:py-0">
         <div className="hero-away flex flex-col gap-6">
-          <h1 className="max-w-[12ch] text-[clamp(2.5rem,4.4vw,4.75rem)] leading-[1.04] text-ink">Let AI pay. Keep humans in control.</h1>
+          <h1 className="max-w-[12ch] text-[clamp(2.5rem,4.4vw,4.75rem)] leading-[1.04] text-ink">AI pays your suppliers. You stay in control.</h1>
           <p className="lead max-w-[34ch] text-ink-2">
             An independent check between AI agents and your business payments.
           </p>
@@ -60,7 +60,7 @@ function Hero() {
 const facts = [
   {
     figure: "€8,600",
-    text: "Paid by a company in Quistello, Lombardy, to an invoice with a swapped IBAN.",
+    text: "A company in Quistello, Lombardy, paid an invoice with a swapped IBAN.",
     source: "Prima Mantova, 18 Sep 2026",
     href: "https://primadituttomantova.it/cronaca/quistello-bonifico-da-8-600-euro-a-un-falso-fornitore-denunciati-due-giovani/",
   },
@@ -133,7 +133,7 @@ function HowItWorks() {
   return (
     <section id="how-it-works" className="container py-[var(--section-gap)]">
       <div className="reveal flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-        <h2>Five checks before any payment.</h2>
+        <h2>Five steps before any payment.</h2>
         <Link href="/demo" className="link">
           Try it in the demo
         </Link>
@@ -264,7 +264,7 @@ function Closing() {
   return (
     <section className="container pb-[var(--section-gap)]">
       <div className="reveal-scale glass flex flex-col gap-8 p-8 sm:p-12 lg:p-16">
-        <h2 className="max-w-[18ch] text-4xl sm:text-5xl">The future of payments is autonomous. Trust should not be.</h2>
+        <h2 className="max-w-[18ch] text-4xl sm:text-5xl">AI can pay on its own. Trust still needs a human.</h2>
         <p className="lead max-w-[40ch] text-ink-2">Send Nordic Paper&rsquo;s €1,000 to a new IBAN and watch the hold.</p>
         <div className="flex flex-wrap gap-3">
           <Link href="/demo" className="btn">
