@@ -28,3 +28,4 @@ To regenerate the IBAN country table from schwifty (from the repo root):
 - Landing design system: [Hallmark](https://github.com/nutlope/hallmark) (MIT), theme Dusk.
 - Fonts: Wix Madefor Display and Wix Madefor Text (SIL Open Font License), Geist Mono (SIL Open Font License), via `next/font`.
 - UI: Next.js, React, Tailwind CSS, shadcn/ui on Base UI, lucide-react (all MIT).
+- Hero 3D: [three.js](https://threejs.org) (MIT).

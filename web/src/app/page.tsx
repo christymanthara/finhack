@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import Link from "next/link"
 import { connection } from "next/server"
 import { GuardPreview } from "@/components/landing/guard-preview"
+import { HeroOrbs } from "@/components/landing/hero-orbs"
 import { SiteFooter } from "@/components/site-footer"
 import { SiteHeader } from "@/components/site-header"
 import { ATTACK_IBAN, CALLBACK, NORDIC, NORDIC_IBAN, guard } from "@/lib/demo"
@@ -26,10 +27,10 @@ function Hero() {
   return (
     <section className="relative isolate overflow-hidden">
       <div className="hero-light absolute inset-0 -z-10" aria-hidden />
-      <div className="hero-grid absolute inset-0 -z-10" aria-hidden />
-      <div className="container grid min-h-[calc(100svh-4rem)] items-center gap-12 py-16 lg:max-h-[836px] lg:grid-cols-[minmax(0,1fr)_480px] lg:py-0">
+      <HeroOrbs />
+      <div className="container grid min-h-[calc(100svh-4rem)] items-center gap-12 py-16 lg:max-h-[836px] lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:grid-cols-[minmax(0,1fr)_480px] lg:py-0">
         <div className="flex flex-col gap-6">
-          <h1 className="max-w-[11ch] text-ink">Your AI pays suppliers, never scammers.</h1>
+          <h1 className="max-w-[12ch] text-[clamp(2.5rem,4.4vw,4.75rem)] leading-[1.04] text-ink">Your AI pays suppliers, never scammers.</h1>
           <p className="lead max-w-[34ch] text-ink-2">
             Sentry sits between AI and bank. New IBANs need a human call.
           </p>
@@ -42,7 +43,7 @@ function Hero() {
             </Link>
           </div>
         </div>
-        <div className="flex justify-center lg:justify-end">
+        <div className="flex justify-center lg:translate-y-20 lg:justify-end">
           <GuardPreview
             supplier={NORDIC}
             ibanOnFile={NORDIC_IBAN}

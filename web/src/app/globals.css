@@ -1,5 +1,5 @@
 /* Hallmark · shape: Narrative Workflow · genre: modern-minimal · theme: Dusk (deal 2/3, seed accounts-payable-guard-holds-supplier-404e·c92ed2f3·2026-12-05·r0, by request) · redesign: full
- * hero: Stage · nav: edge-aligned, wordmark, three links, two actions · footer: one ruled line · imagery: the product built, no photograph · signature: the guard holding a changed-IBAN invoice, live in glass · dusk: fog/periwinkle-apricot/glass
+ * hero: Stage · nav: edge-aligned, wordmark, three links, two actions · footer: one ruled line · imagery: the product built over a three.js sphere cluster, no photograph · signature: the guard holding a changed-IBAN invoice, live in glass · dusk: fog/periwinkle-apricot/glass
  * axes: dark/grotesk-sans/cool · posture: committed · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: S, the proof section shows live counts from the demo instead of invented figures */
 /* Hallmark · dropped the hero photograph · the owner found it odd and hard to read over; the hero is solid slate with one light on the product, after slash.com as a reference */
@@ -121,4 +121,7 @@
 
 /* the hero's one light: a cool spot from the top right that lands on the product */
 .hero-light { background: radial-gradient(ellipse 60% 70% at 78% 0%, color-mix(in oklab, var(--color-accent) 16%, transparent), transparent 70%), radial-gradient(ellipse 40% 50% at 72% 55%, color-mix(in oklab, var(--color-light) 5%, transparent), transparent 75%); }
-.hero-grid { background-image: linear-gradient(to right, color-mix(in oklab, var(--color-light) 4%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in oklab, var(--color-light) 4%, transparent) 1px, transparent 1px); background-size: 64px 64px; mask-image: radial-gradient(ellipse 70% 60% at 70% 40%, black, transparent 80%); }
+.hero-orbs { opacity: 0; transition: opacity 900ms var(--ease-out); }
+.hero-orbs[data-ready="true"] { opacity: 1; }
+.hero-orbs canvas { display: block; width: 100%; height: 100%; }
+@media (prefers-reduced-motion: reduce) { .hero-orbs { transition: none; } }
