@@ -134,12 +134,22 @@ def page():
         balance = BANK.balance()
         if balance:
             balance_box = f"<div class='sub'>OBP company account balance: {balance[1]:,.2f} {escape(balance[0])}</div>"
+    senders = [
+        line for line in GUARD.proof() if line.outcome in ("pay", "release", "sentry_off")
+    ]
+    labels = {"pay": "paid by the guard", "release": "released by a colleague", "sentry_off": "sent while Sentry was off"}
     if BANK.sent:
-        ledger = "\n".join(
-            f"<li>€{amount} to {escape(iban)}</li>" for iban, amount in BANK.sent
-        )
+        paired = len(senders) == len(BANK.sent)
+        items = []
+        for index, (iban, amount) in enumerate(BANK.sent):
+            why = ""
+            if paired:
+                line = senders[index]
+                why = f" <span class='sub'>(proof line #{line.id}: {labels[line.outcome]}, sender {escape(line.sender)})</span>"
+            items.append(f"<li>€{amount} to {escape(iban)}{why}</li>")
+        ledger = "\n".join(items)
     else:
-        ledger = "<li>No money has moved.</li>"
+        ledger = "<li>Nothing sent yet. A hold or a block never sends money.</li>"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -238,6 +248,7 @@ def page():
   {error_box}
   <section>
     <h2>Money sent</h2>
+    <p class="sub">Only a pay, a release, or a payment while Sentry is off sends money. Each line below says which proof line sent it.</p>
     {balance_box}
     <ul>{ledger}</ul>
   </section>
