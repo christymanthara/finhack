@@ -14,7 +14,7 @@ from email.policy import default as email_policy
 from pathlib import Path
 
 import obp_iban
-from invoice_reader import submit_invoice
+from invoice_reader import InvoiceRead, submit_invoice
 from iban_rules import iban_format_table_json
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
 
@@ -71,6 +71,7 @@ def hold_is_open(line):
 
 def page():
     board = GUARD.scoreboard()
+    invoice_box = _invoice_box()
     label = "Sentry on" if GUARD.sentry_is_on() else "Sentry off"
     switch = "Turn Sentry off" if GUARD.sentry_is_on() else "Turn Sentry on"
     switch_value = "0" if GUARD.sentry_is_on() else "1"
@@ -212,6 +213,37 @@ checkIban();
 </html>"""
 
 
+def _invoice_box():
+    if LAST_INVOICE is None:
+        return ""
+    filename, invoice, outcome = LAST_INVOICE
+    if not invoice.ok:
+        return (
+            f"<div class='line'><strong>{escape(filename)}</strong>"
+            f"<div>{escape(invoice.error)}</div></div>"
+        )
+    return (
+        f"<div class='line'><strong>{escape(filename)}</strong>"
+        f"<div>Supplier: {escape(invoice.supplier_name)}</div>"
+        f"<div>Amount on invoice: €{invoice.amount:g} (display only)</div>"
+        f"<div>IBAN: {escape(invoice.iban)}</div>"
+        f"<div>Guard says: <span class='outcome'>{escape(outcome)}</span></div></div>"
+    )
+
+
+def _read_upload(content_type, body):
+    """(filename, bytes) of the 'invoice' part of a multipart form, or None."""
+    message = BytesParser(policy=email_policy).parsebytes(
+        b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body
+    )
+    if not message.is_multipart():
+        return None
+    for part in message.iter_parts():
+        if part.get_param("name", header="content-disposition") == "invoice":
+            return part.get_filename() or "invoice", part.get_payload(decode=True) or b""
+    return None
+
+
 def _proof_row(line):
     reasons = "".join(f"<li>{escape(reason)}</li>" for reason in line.reasons)
     memory = escape(line.iban_in_memory or "—")
@@ -260,8 +292,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
-        fields = parse_qs(self.rfile.read(length).decode())
+        raw = self.rfile.read(length)
+        if self.path == "/invoice":
+            self._invoice(raw)
+            return
+        fields = parse_qs(raw.decode())
         self._act(self.path, fields)
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.end_headers()
+
+    def _invoice(self, raw):
+        global LAST_INVOICE
+        upload = _read_upload(self.headers.get("Content-Type", ""), raw)
+        if upload is None or not upload[1]:
+            LAST_INVOICE = ("(no file)", InvoiceRead(ok=False, error="could not read invoice: no file"), "")
+        else:
+            filename, data = upload
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / ("upload" + Path(filename).suffix.lower())
+                path.write_bytes(data)
+                before = len(GUARD.proof())
+                invoice = submit_invoice(GUARD, AI_BUYER, path)
+            proof = GUARD.proof()
+            outcome = proof[-1].outcome if invoice.ok and len(proof) > before else ""
+            LAST_INVOICE = (Path(filename).name, invoice, outcome)
         self.send_response(303)
         self.send_header("Location", "/")
         self.end_headers()

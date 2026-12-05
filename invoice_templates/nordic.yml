@@ -1,0 +1,25 @@
+issuer: Nordic Paper
+keywords:
+  - INVOICE
+fields:
+  invoice_number:
+    parser: regex
+    regex: 'INVOICE\s+(\S+)'
+  date:
+    parser: regex
+    regex: 'Date:\s*(\d{4}-\d{2}-\d{2})'
+    type: date
+  supplier_name:
+    parser: regex
+    regex: 'Supplier:\s*(.+)'
+  amount:
+    parser: regex
+    regex: 'Total due:\s*EUR\s*([\d.,]+)'
+    type: float
+  iban:
+    parser: regex
+    regex: 'IBAN:\s*([A-Z]{2}[0-9A-Z ]{13,40})'
+options:
+  currency: EUR
+  date_formats:
+    - '%Y-%m-%d'
