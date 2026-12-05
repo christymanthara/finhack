@@ -65,7 +65,7 @@ The guard's decision that a payment may proceed. The IBAN and the supplier name 
 _Avoid_: approve, release
 
 **Hold**:
-The guard's decision to freeze a payment. A changed IBAN for a supplier found by exact name, a supplier name that is not in supplier memory, or a request from unknown whose IBAN is not on the scam list, is a hold. Only a colleague can release or refuse it.
+The guard's decision to freeze a payment. A changed IBAN for a supplier found by exact name, a supplier name that is not in supplier memory, a request from unknown whose IBAN is not on the scam list, or an IBAN that cannot be checked with Open Bank Project, is a hold. Only a colleague can release or refuse it.
 _Avoid_: review, flag, freeze
 
 **Release**:

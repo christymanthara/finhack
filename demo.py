@@ -282,8 +282,9 @@ def _colleague_act(fields, action):
 
 
 def main():
-    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
-    print("Sentry demo at http://127.0.0.1:8765")
+    port = int(os.environ.get("DEMO_PORT", "8765"))
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"Sentry demo at http://127.0.0.1:{port}")
     server.serve_forever()
 
 
