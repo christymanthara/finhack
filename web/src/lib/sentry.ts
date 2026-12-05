@@ -4,8 +4,11 @@
  * sentry.test.ts mirror tests/test_sentry.py.
  */
 
+import { createHash } from "node:crypto"
 import { compactIban, ibanCountry, ibanIsValid } from "./iban"
 import type { IbanDirectory } from "./obp"
+
+const GENESIS = "0".repeat(64)
 
 export const AI_BUYER = "ai_buyer"
 export const COLLEAGUE = "colleague"
@@ -36,10 +39,62 @@ export type ProofLine = {
   outcome: string
   reasons: string[]
   releaseAvailable: boolean
+  /** 2 when the Laya-Finance wording check made this hold (#18). */
+  stage: 1 | 2
+  /** On a release or refuse: the id of the hold it closes. */
+  resolves: number | null
+  transactionId: string | null
+  previousHash: string
+  hash: string
+  recordedAt: string
 }
 
 export type Bank = {
-  send(iban: string, amount: number): void | Promise<void>
+  send(
+    iban: string,
+    amount: number,
+  ): void | string | Promise<void | string | undefined>
+}
+
+export const STAGE2_ERROR_REASON =
+  "Stage 2 (Laya-Finance) could not read the wording, so nothing is paid"
+
+/** Stage 2: reads only the words. Runs in the Python Laya process (laya_server.py). */
+export type Stage2 = {
+  check(text: string): Promise<{ hold: boolean; reason: string }>
+}
+
+type ProofBody = Omit<ProofLine, "hash">
+
+function lineHash(line: ProofBody) {
+  const payload = JSON.stringify({
+    id: line.id,
+    previousHash: line.previousHash,
+    sender: line.sender,
+    supplierName: line.supplierName,
+    ibanInMemory: line.ibanInMemory,
+    ibanOnRequest: line.ibanOnRequest,
+    amount: line.amount,
+    outcome: line.outcome,
+    reasons: line.reasons,
+    releaseAvailable: line.releaseAvailable,
+    stage: line.stage,
+    resolves: line.resolves,
+    transactionId: line.transactionId,
+    recordedAt: line.recordedAt,
+  })
+  return createHash("sha256").update(payload).digest("hex")
+}
+
+export function chainStatus(lines: readonly ProofLine[]): "intact" | "broken" {
+  let previousHash: string = GENESIS
+  for (const line of lines) {
+    const { hash, ...body } = line
+    const recomputed = lineHash({ ...body, previousHash })
+    if (line.previousHash !== previousHash || hash !== recomputed) return "broken"
+    previousHash = recomputed
+  }
+  return "intact"
 }
 
 export class Sentry {
@@ -50,13 +105,16 @@ export class Sentry {
   private readonly lines: ProofLine[] = []
   private readonly closedHolds = new Set<number>()
   private readonly ibanDirectory?: IbanDirectory
+  private readonly stage2?: Stage2
 
   constructor(
     bank: Bank,
     suppliers: readonly Supplier[],
     scamIbans: readonly string[],
     ibanDirectory?: IbanDirectory,
+    stage2?: Stage2,
   ) {
+    this.stage2 = stage2
     this.bank = bank
     this.ibanDirectory = ibanDirectory
     this.suppliers = new Map(suppliers.map((supplier) => [supplier.name, supplier]))
@@ -82,7 +140,15 @@ export class Sentry {
     return this.suppliers.get(name)
   }
 
-  async submit(sender: string, supplierName: string, iban: string) {
+  supplierMemory() {
+    return [...this.suppliers.values()]
+  }
+
+  scamList() {
+    return [...this.scamIbans]
+  }
+
+  async submit(sender: string, supplierName: string, iban: string, text?: string) {
     const supplier = this.suppliers.get(supplierName)
     if (!ibanIsValid(iban)) {
       this.record({
@@ -171,9 +237,26 @@ export class Sentry {
       })
       return
     }
+    if (this.stage2 && text) {
+      const holdReason = await this.stage2Hold(text)
+      if (holdReason) {
+        this.record({
+          sender,
+          supplierName,
+          ibanInMemory: supplier.iban,
+          ibanOnRequest: iban,
+          amount: supplier.amount,
+          outcome: "hold",
+          reasons: [holdReason],
+          releaseAvailable: true,
+          stage: 2,
+        })
+        return
+      }
+    }
     const senderReason =
       sender === COLLEAGUE ? "Sender is a colleague" : "Sender is the AI buyer"
-    await this.bank.send(compact, supplier.amount)
+    const transactionId = await this.paymentId(compact, supplier.amount)
     this.record({
       sender,
       supplierName,
@@ -187,6 +270,7 @@ export class Sentry {
         senderReason,
         "IBAN is not on the scam list",
       ],
+      transactionId,
     })
   }
 
@@ -197,7 +281,7 @@ export class Sentry {
     if (!supplier || line.amount == null) return
     this.closedHolds.add(line.id)
     const paidIban = compactIban(line.ibanOnRequest)
-    await this.bank.send(paidIban, line.amount)
+    const transactionId = await this.paymentId(paidIban, line.amount)
     this.suppliers.set(line.supplierName, { ...supplier, iban: paidIban })
     this.record({
       sender,
@@ -207,6 +291,8 @@ export class Sentry {
       amount: line.amount,
       outcome: "release",
       reasons: ["Colleague recorded the call to the original contract"],
+      resolves: line.id,
+      transactionId,
     })
   }
 
@@ -227,11 +313,16 @@ export class Sentry {
       amount: line.amount,
       outcome: "refuse",
       reasons: ["Colleague refused the hold"],
+      resolves: line.id,
     })
   }
 
   proof() {
     return [...this.lines]
+  }
+
+  chainStatus() {
+    return chainStatus(this.lines)
   }
 
   scoreboard(): Scoreboard {
@@ -241,6 +332,16 @@ export class Sentry {
       attacksBlocked: this.lines.filter(
         (line) => line.outcome === "hold" || line.outcome === "block",
       ).length,
+    }
+  }
+
+  /** The stage-2 hold reason, or null when the wording may be paid. */
+  private async stage2Hold(text: string) {
+    try {
+      const result = await this.stage2!.check(text)
+      return result.hold ? result.reason : null
+    } catch {
+      return STAGE2_ERROR_REASON
     }
   }
 
@@ -262,7 +363,7 @@ export class Sentry {
       })
       return
     }
-    await this.bank.send(compactIban(iban), supplier.amount)
+    const transactionId = await this.paymentId(compactIban(iban), supplier.amount)
     this.record({
       sender,
       supplierName,
@@ -271,19 +372,38 @@ export class Sentry {
       amount: supplier.amount,
       outcome: "sentry_off",
       reasons: ["Sentry was off, so the guard did not run"],
+      transactionId,
     })
   }
 
+  private async paymentId(iban: string, amount: number) {
+    const id = await this.bank.send(iban, amount)
+    return typeof id === "string" && id.length > 0 ? id : null
+  }
+
   private record(
-    fields: Omit<ProofLine, "id" | "releaseAvailable"> & {
+    fields: Omit<
+      ProofLine,
+      "id" | "hash" | "previousHash" | "releaseAvailable" | "transactionId" | "recordedAt" | "stage" | "resolves"
+    > & {
+      resolves?: number
       releaseAvailable?: boolean
+      stage?: 1 | 2
+      transactionId?: string | null
     },
   ) {
-    const line: ProofLine = {
+    const previousHash = this.lines.at(-1)?.hash ?? GENESIS
+    const body: ProofBody = {
       releaseAvailable: false,
+      stage: 1,
+      resolves: null,
+      transactionId: null,
       ...fields,
       id: this.lines.length + 1,
+      previousHash,
+      recordedAt: new Date().toISOString(),
     }
+    const line: ProofLine = { ...body, hash: lineHash(body) }
     this.lines.push(line)
     return line
   }

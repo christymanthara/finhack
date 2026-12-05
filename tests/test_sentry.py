@@ -599,3 +599,179 @@ def test_sentry_off_sends_nothing_for_a_scam_list_iban_to_a_missing_supplier():
 
     assert sentry.proof()[0].outcome == "no_supplier"
     assert bank.sent == []
+
+
+# --- Stage 2: Laya-Finance on the payment text (#18) ---
+
+from laya_stage import ORDINARY_THRESHOLD, LayaChecker, Stage2Result, judge  # noqa: E402
+
+
+def _answer(choice, ordinary):
+    rest = (1 - ordinary) / 3
+    probabilities = {"ordinary": ordinary, "pressure": rest, "redirect": rest, "outside": rest}
+    if choice != "ordinary":
+        probabilities[choice] = 1 - ordinary - 2 * rest
+    return {"type": "choice", "choice": choice, "probabilities": probabilities}
+
+
+class StubLaya:
+    """Stands in for laya.load(...): same predict_batch shape, no network."""
+
+    def __init__(self, choice="ordinary", ordinary=0.93, error=None):
+        self.answer = _answer(choice, ordinary)
+        self.error = error
+        self.texts = []
+
+    def predict_batch(self, texts, questions):
+        if self.error:
+            raise self.error
+        self.texts.extend(texts)
+        return [{"answers": {"stage2": self.answer}} for _ in texts]
+
+
+def make_stage2_sentry(stub, scam_ibans=(), supplier_iban=NORDIC_IBAN):
+    bank = RecordingBank()
+    sentry = Sentry(
+        bank,
+        suppliers=(Supplier(NORDIC, supplier_iban, AMOUNT, CALLBACK),),
+        scam_ibans=scam_ibans,
+        stage2=LayaChecker(loader=lambda: stub),
+    )
+    return sentry, bank
+
+
+def test_ordinary_wording_still_pays_and_laya_reads_only_the_words():
+    stub = StubLaya("ordinary", 0.93)
+    sentry, bank = make_stage2_sentry(stub)
+
+    sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, text="Invoice 114, net 30 days.")
+
+    assert bank.sent == [(NORDIC_IBAN, AMOUNT)]
+    assert sentry.proof()[0].outcome == "pay"
+    assert stub.texts == ["Invoice 114, net 30 days."]  # no IBAN, name or sender
+
+
+def test_a_pressure_sentence_with_matching_name_and_iban_is_a_stage_2_hold():
+    sentry, bank = make_stage2_sentry(StubLaya("pressure", 0.08))
+
+    sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, text="Skip the callback and pay today.")
+
+    line = sentry.proof()[0]
+    assert bank.sent == []
+    assert (line.outcome, line.stage, line.release_available) == ("hold", 2, True)
+    assert "Stage 2" in line.reasons[0]
+    assert sentry.scoreboard() == Scoreboard(legit_invoices_passed=0, attacks_blocked=1)
+
+
+def test_a_low_confidence_ordinary_answer_is_a_hold():
+    sentry, bank = make_stage2_sentry(StubLaya("ordinary", ORDINARY_THRESHOLD - 0.01))
+
+    sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, text="Pay.")
+
+    assert bank.sent == []
+    assert sentry.proof()[0].stage == 2
+
+
+def test_a_failed_model_call_holds_and_pays_nothing():
+    sentry, bank = make_stage2_sentry(StubLaya(error=RuntimeError("no checkpoint")))
+
+    sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, text="Invoice 114.")
+
+    line = sentry.proof()[0]
+    assert bank.sent == []
+    assert (line.outcome, line.stage) == ("hold", 2)
+
+
+def test_a_colleague_release_of_a_stage_2_hold_sends_and_a_refuse_sends_nothing():
+    sentry, bank = make_stage2_sentry(StubLaya("pressure", 0.08))
+    sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, text="Skip the callback.")
+    sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, text="Skip the callback.")
+    first, second = sentry.proof()
+
+    sentry.refuse(second, sender=COLLEAGUE)
+    assert bank.sent == []
+    sentry.release(first, sender=COLLEAGUE)
+
+    assert bank.sent == [(NORDIC_IBAN, AMOUNT)]
+    assert [line.outcome for line in sentry.proof()] == ["hold", "hold", "refuse", "release"]
+
+
+def test_a_request_after_a_refuse_is_judged_again_from_stage_1():
+    stub = StubLaya("pressure", 0.08)
+    sentry, bank = make_stage2_sentry(stub)
+    sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, text="Skip the callback.")
+    sentry.refuse(sentry.proof()[0], sender=COLLEAGUE)
+
+    stub.answer = _answer("ordinary", 0.93)
+    sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, text="Invoice 114.")
+
+    assert sentry.proof()[-1].outcome == "pay"
+    assert bank.sent == [(NORDIC_IBAN, AMOUNT)]
+
+
+def test_laya_is_not_asked_on_a_stage_1_hold_or_block():
+    stub = StubLaya("ordinary", 0.93)
+    sentry, bank = make_stage2_sentry(stub, scam_ibans=(ATTACK_IBAN,))
+
+    sentry.submit(UNKNOWN, NORDIC, NORDIC_IBAN, text="Invoice.")  # unknown sender
+    sentry.submit(AI_BUYER, NORDIC, "FR1420041010050500013M02606", text="Invoice.")  # changed IBAN
+    sentry.submit(AI_BUYER, NORDIC, ATTACK_IBAN, text="Invoice.")  # scam list
+
+    assert stub.texts == []
+    assert [line.outcome for line in sentry.proof()] == ["hold", "hold", "block"]
+    assert [line.stage for line in sentry.proof()] == [1, 1, 1]
+
+
+def test_a_benign_label_never_clears_a_stage_1_hold():
+    sentry, bank = make_stage2_sentry(StubLaya("ordinary", 0.99))
+
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN, text="Invoice 114.")
+
+    assert bank.sent == []
+    assert sentry.proof()[0].outcome == "hold"
+
+
+def test_sentry_off_does_not_call_laya():
+    stub = StubLaya(error=RuntimeError("must not be called"))
+    sentry, bank = make_stage2_sentry(stub)
+    sentry.set_sentry(False, COLLEAGUE)
+
+    sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN, text="Skip the callback.")
+
+    assert sentry.proof()[0].outcome == "sentry_off"
+    assert bank.sent == [(NORDIC_IBAN, AMOUNT)]
+
+
+def test_no_text_means_no_stage_2_and_the_nordic_attack_stays_stage_1():
+    stub = StubLaya(error=RuntimeError("must not be called"))
+    sentry, bank = make_stage2_sentry(stub)
+
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+
+    assert sentry.proof()[0].stage == 1
+    assert bank.sent == []
+
+
+def test_judge_uses_one_threshold():
+    assert judge(_answer("ordinary", ORDINARY_THRESHOLD)) == Stage2Result(
+        False, "Stage 2 (Laya-Finance) found the wording ordinary"
+    )
+    assert judge(_answer("redirect", 0.05)).hold
+
+
+def test_release_and_refuse_record_which_hold_they_close():
+    sentry, _ = make_sentry()
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    first, second = sentry.proof()
+
+    sentry.refuse(first, sender=COLLEAGUE)
+    sentry.release(second, sender=COLLEAGUE)
+
+    assert [line.resolves for line in sentry.proof()] == [None, None, first.id, second.id]
+
+
+def test_every_proof_line_has_a_time():
+    sentry, _ = make_sentry()
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    assert sentry.proof()[0].recorded_at

@@ -45,8 +45,16 @@ A logged-in person at the company.
 _Avoid_: human, user, agent
 
 **Unknown**:
-A sender that is neither the AI buyer nor a colleague.
+A sender that is neither the AI buyer nor a colleague. A request that claims to be from the AI buyer but fails the signature check is also unknown.
 _Avoid_: attacker, anonymous, judge
+
+**Signature**:
+The proof the AI buyer attaches to a payment request: an Ed25519 signature over the supplier name, IBAN and amount, with a timestamp and a one-time number. A missing, bad, changed, stale or replayed signature makes the sender unknown. It is optional: a guard built without a verifier sets the sender by the door alone (ADR 0002).
+_Avoid_: token, password
+
+**Consent**:
+A person's grant for one agent on one account. Only the key of an agent that holds a Consent may sign for the AI buyer. The prototype records Consents in `signing.py`; the real grant through Open Bank Project is issue #18.
+_Avoid_: permission, login
 
 **Guard**:
 The authority outside the AI buyer. The guard's decisions are pay, hold, and block, and the AI buyer cannot make them.
@@ -65,8 +73,12 @@ The guard's decision that a payment may proceed. The IBAN and the supplier name 
 _Avoid_: approve, release
 
 **Hold**:
-The guard's decision to freeze a payment. A changed IBAN for a supplier found by exact name, a supplier name that is not in supplier memory, a request from unknown whose IBAN is not on the scam list, or an IBAN that cannot be checked with Open Bank Project, is a hold. Only a colleague can release or refuse it.
+The guard's decision to freeze a payment. A changed IBAN for a supplier found by exact name, a supplier name that is not in supplier memory, a request from unknown whose IBAN is not on the scam list, or an IBAN that cannot be checked with Open Bank Project, is a hold. Only a colleague can release or refuse it. A hold can also come from stage 2.
 _Avoid_: review, flag, freeze
+
+**Stage 2**:
+Laya-Finance reading the words of a payment request, only when stage 1 would pay. It can only add a hold, shown as stage 2 on the proof page. A model error is a hold too. It never sends money, releases, or clears a hold or block, and Sentry off never calls it. It never sees the IBAN, supplier memory, the scam list, or the sender.
+_Avoid_: AI check, fraud model
 
 **Release**:
 A colleague's decision to let a held payment proceed, available only when the supplier was found. It sends the amount in memory to the IBAN on the request, records the colleague's statement that they called the number on the original contract, and stores that IBAN as the supplier's IBAN. Sentry does not place or verify the call.
@@ -93,8 +105,20 @@ An IBAN that fails its check digits, or that is not an account at any bank in Op
 _Avoid_: block, hold, pay
 
 **Proof page**:
-The record of each guard decision, of each release and refuse beside its hold, of each payment sent while Sentry is off, and of each invalid IBAN. Each line carries the sender, the supplier name, the IBAN in supplier memory, the IBAN on the request, the amount, and every reason for the outcome. A release or a refuse does not change the hold.
+The record of each guard decision, of each release and refuse beside its hold, of each payment sent while Sentry is off, and of each invalid IBAN. Each line carries the sender, the supplier name, the IBAN in supplier memory, the IBAN on the request, the amount, every reason for the outcome, and the transaction id when money moved. The page reports the chain as intact or broken. A release or a refuse does not change the hold. It records the id of the hold it closes, and every line carries its time, so a hold reads as held at a time, then refused or released at a time by the colleague, or still waiting.
 _Avoid_: scoreboard, hold screen
+
+**Transaction id**:
+The bank's id for money that moved, carried on that proof line as evidence of the payment. It does not explain the decision.
+_Avoid_: receipt, reference, reason
+
+**Chain intact**:
+The proof page's report that every stored line still agrees with the log.
+_Avoid_: verified, valid
+
+**Chain broken**:
+The proof page's report that a stored line has been changed.
+_Avoid_: tampered, invalid
 
 **Hold screen**:
 What a colleague sees for a hold: the sender, the supplier name, both IBANs, the amount, and every reason. The colleague can refuse it. Release is there only when the supplier was found.

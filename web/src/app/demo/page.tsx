@@ -1,10 +1,12 @@
 import { Suspense } from "react"
 import { connection } from "next/server"
+import { ColleagueOnly } from "@/components/colleague-only"
 import { FileField } from "@/components/file-field"
 import { IbanField } from "@/components/iban-field"
 import { HeroOrbs } from "@/components/landing/hero-orbs"
 import {
   paySeeded,
+  payWithPressure,
   refuseHold,
   releaseHold,
   setSentry,
@@ -12,9 +14,19 @@ import {
   submitAttack,
   uploadInvoice,
 } from "@/app/actions"
-import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen, lastAction, lastInvoice } from "@/lib/demo"
+import { currentColleague } from "@/lib/colleague-session"
+import {
+  ATTACK_IBAN,
+  DETAILS_PATH,
+  NORDIC,
+  bank,
+  guard,
+  holdIsOpen,
+  lastAction,
+  lastInvoice,
+} from "@/lib/demo"
 import { formatEuro, groupIban } from "@/lib/format"
-import type { ProofLine } from "@/lib/sentry"
+import { chainStatus, type ProofLine } from "@/lib/sentry"
 
 const senders: Record<string, string> = {
   ai_buyer: "AI buyer",
@@ -45,6 +57,7 @@ export default function Home() {
 
 async function Demo() {
   await connection()
+  const colleague = (await currentColleague()) !== null
   const board = guard.scoreboard()
   const on = guard.sentryIsOn()
   const memory = guard.supplier(NORDIC)
@@ -74,11 +87,13 @@ async function Demo() {
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-ink-2">Three steps, in order. Each result shows under its button.</p>
-            <form action={startOver}>
-              <button type="submit" className="btn btn--ghost btn--sm" disabled={fresh}>
-                Start over
-              </button>
-            </form>
+            <ColleagueOnly colleague={colleague} action="start the demo over">
+              <form action={startOver}>
+                <button type="submit" className="btn btn--ghost btn--sm" disabled={fresh}>
+                  Start over
+                </button>
+              </form>
+            </ColleagueOnly>
           </div>
           <Guide steps={guideSteps(proof)} />
         </div>
@@ -95,12 +110,14 @@ async function Demo() {
             </span>
             <p className="text-ink-2">Off means the guard does not run. Only a colleague can switch it.</p>
           </div>
-          <form action={setSentry}>
-            <input type="hidden" name="on" value={on ? "0" : "1"} />
-            <button type="submit" className={on ? "btn btn--ghost" : "btn"} aria-pressed={on}>
-              {on ? "Turn Sentry off" : "Turn Sentry on"}
-            </button>
-          </form>
+          <ColleagueOnly colleague={colleague} action="turn Sentry on or off">
+            <form action={setSentry}>
+              <input type="hidden" name="on" value={on ? "0" : "1"} />
+              <button type="submit" className={on ? "btn btn--ghost" : "btn"} aria-pressed={on}>
+                {on ? "Turn Sentry off" : "Turn Sentry on"}
+              </button>
+            </form>
+          </ColleagueOnly>
         </section>
 
         <dl className="reveal grid border-y border-rule sm:grid-cols-2 sm:divide-x sm:divide-rule">
@@ -117,6 +134,7 @@ async function Demo() {
             </dd>
           </div>
         </dl>
+        <p className="-mt-6 text-sm text-muted">A payment sent while Sentry is off is in neither count.</p>
 
         {lost > 0 ? (
           <section aria-label="Money lost" role="status" className="loss enter flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
@@ -166,6 +184,16 @@ async function Demo() {
               </button>
             </form>
             {last?.panel === "pay" ? <ActionResult line={lastLine} /> : null}
+            <form action={payWithPressure} className="flex flex-col gap-3">
+              <p className="text-sm text-muted [overflow-wrap:anywhere]">
+                Stage 2: name and IBAN match memory, but the message asks to skip the callback.
+                Needs <code className="num">python laya_server.py</code>; without it the payment is
+                held anyway.
+              </p>
+              <button type="submit" className="btn btn--ghost self-start">
+                Pay, &quot;skip the callback&quot;
+              </button>
+            </form>
             <form action={uploadInvoice} className="flex flex-col gap-4 border-t border-rule pt-6">
               <div className="flex flex-col gap-1">
                 <h3 className="font-body text-base font-medium text-ink">Or upload an invoice</h3>
@@ -228,14 +256,26 @@ async function Demo() {
           ) : (
             <div className="flex flex-col gap-4">
               {holds.map((line) => (
-                <HoldCard key={line.id} line={line} />
+                <HoldCard key={line.id} line={line} colleague={colleague} />
               ))}
             </div>
           )}
         </section>
 
         <section aria-labelledby="proof" className="reveal flex flex-col gap-4">
-          <h2 id="proof" className="text-2xl">Proof page</h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2 id="proof" className="text-2xl">Proof page</h2>
+              {proof.length > 0 ? (
+                <span className={`tag ${chainStatus(proof) === "intact" ? "" : "tag--stop"}`}>
+                  {chainStatus(proof) === "intact" ? "Chain intact" : "Chain broken"}
+                </span>
+              ) : null}
+            </div>
+            {proof.length > 0 ? (
+              <a href={DETAILS_PATH} className="link">Details</a>
+            ) : null}
+          </div>
           {proof.length === 0 ? (
             <p className="text-muted">No payments yet.</p>
           ) : (
@@ -461,6 +501,9 @@ function ProofRow({ line }: { line: ProofLine }) {
           {senders[line.sender] ?? line.sender}
         </span>
         <Ibans line={line} />
+        {line.transactionId ? (
+          <p className="num text-sm text-muted">Transaction {line.transactionId}</p>
+        ) : null}
       </div>
       <ul className="flex flex-col gap-1.5 text-ink-2">
         {line.reasons.map((reason) => (
@@ -473,7 +516,7 @@ function ProofRow({ line }: { line: ProofLine }) {
   )
 }
 
-function HoldCard({ line }: { line: ProofLine }) {
+function HoldCard({ line, colleague }: { line: ProofLine; colleague: boolean }) {
   const callback = guard.supplier(line.supplierName)?.callbackNumber
   return (
     <article className="enter hold-card grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -508,6 +551,7 @@ function HoldCard({ line }: { line: ProofLine }) {
             "–"
           )}
         </p>
+        <ColleagueOnly colleague={colleague} action="release or refuse a hold">
         <div className="flex flex-wrap gap-3">
           <form action={refuseHold}>
             <input type="hidden" name="id" value={line.id} />
@@ -524,6 +568,7 @@ function HoldCard({ line }: { line: ProofLine }) {
             </form>
           ) : null}
         </div>
+        </ColleagueOnly>
       </div>
     </article>
   )
