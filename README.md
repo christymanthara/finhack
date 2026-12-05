@@ -18,13 +18,13 @@ python3 -m venv .venv
 .venv/bin/python demo.py
 ```
 
-Without OBP settings the demo uses a fake ledger. To send through the real Open Bank Project sandbox, set these first (accounts from issue #1):
+Without OBP settings the demo uses a fake ledger. To send through the real Open Bank Project sandbox, set these first. `docs/obp-sandbox.md` says how to get the token and what to fix before the first real payment.
 
 ```
-export OBP_DIRECT_LOGIN_TOKEN=...   # DirectLogin token
-export OBP_BANK_ID=...              # bank of the company account
-export OBP_ACCOUNT_ID=...           # company account that pays
-export ATTACKER_IBAN=...            # a real sandbox account, so both balances show
+export OBP_DIRECT_LOGIN_TOKEN=...                 # the company owner's DirectLogin token
+export OBP_BANK_ID=sentry-hackathon               # bank of the company account
+export OBP_ACCOUNT_ID=sentry-buyer                # company account that pays
+export ATTACKER_IBAN=DE52000000000000000003       # a real sandbox account, so both balances show
 # optional: OBP_BASE_URL, OBP_VIEW_ID (default owner)
 ```
 
@@ -36,13 +36,14 @@ Flow: invoice file -> AI buyer (`ai_buyer.py`) -> `Sentry.submit` -> `obp_bank.p
 
 ## Seed data
 
-Supplier memory and the scam list load from `seed.json` when the demo starts (`seed.py`): per supplier a name, one IBAN, one amount and the callback number from the original contract, plus the scam IBANs and the `attacker_iban`. Memory changes only through a release, never by a payment sent while Sentry is off. Nordic Paper's IBAN and `attacker_iban` are still placeholders: replace them with the real OBP sandbox accounts from issue #1. Keep `attacker_iban` off `scam_ibans` (the attack is a hold); the one scam-list IBAN demos a block.
+Supplier memory and the scam list load from `seed.json` when the demo starts (`seed.py`): per supplier a name, one IBAN, one amount and the callback number from the original contract, plus the scam IBANs and the `attacker_iban`. Memory changes only through a release, never by a payment sent while Sentry is off. Nordic Paper's IBAN and `attacker_iban` are still placeholders: replace them with the real OBP sandbox accounts from issue #1, Nordic Paper's `DE79000000000000000002` and the attacker's `DE52000000000000000003` (`docs/obp-sandbox.md`). Keep `attacker_iban` off `scam_ibans` (the attack is a hold); the one scam-list IBAN demos a block.
 
 ## Open Bank Project sandbox
 
 Use the existing synthetic accounts at `https://apisandbox.openbankproject.com`.
 The bank ID is `sentry-hackathon` and the account directory lists the `owner`
-view on all three accounts.
+view on all three accounts. The app settings and what to fix before the first
+real payment are in `docs/obp-sandbox.md`.
 
 | Sentry role | OBP account ID | Sandbox IBAN |
 | --- | --- | --- |
