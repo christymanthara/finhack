@@ -51,7 +51,7 @@ async function Demo() {
 
   return (
     <main className={`demo relative isolate flex flex-1 flex-col ${on ? "" : "demo--off"}`}>
-      <HeroOrbs backdrop alarm={!on} />
+      <HeroOrbs backdrop warm={on} />
       <div className="container flex flex-col gap-10 py-10 lg:py-14">
         <header className="py-6 lg:py-16">
           <div className="demo-intro flex flex-col gap-4">

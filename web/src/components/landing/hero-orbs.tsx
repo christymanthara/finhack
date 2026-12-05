@@ -9,9 +9,9 @@ import { useEffect, useRef } from "react"
 // Colours come from the CSS tokens. With reduced motion everything settles
 // once and stays still.
 //
-// As a backdrop (on /demo) the spheres fill the fixed screen behind the whole
-// page: scrolling swings the cluster from side to side instead of carrying
-// it away, and with Sentry off the periwinkle spheres turn apricot.
+// As a backdrop (on /demo) there is no cluster: every sphere wanders slowly
+// across the whole fixed screen behind the page, scrolling stirs them, and
+// while the guard is on the periwinkle spheres glow apricot.
 
 type Ball = {
   r: number
@@ -44,14 +44,14 @@ function tokenColor(name: string): [number, number, number] {
   return [r / 255, g / 255, b / 255]
 }
 
-export function HeroOrbs({ backdrop = false, alarm = false }: { backdrop?: boolean; alarm?: boolean }) {
+export function HeroOrbs({ backdrop = false, warm = false }: { backdrop?: boolean; warm?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
-  const state = useRef({ alarm, redraw: () => {} })
+  const state = useRef({ warm, redraw: () => {} })
 
   useEffect(() => {
-    state.current.alarm = alarm
+    state.current.warm = warm
     state.current.redraw()
-  }, [alarm])
+  }, [warm])
 
   useEffect(() => {
     const el = host.current
@@ -110,7 +110,7 @@ export function HeroOrbs({ backdrop = false, alarm = false }: { backdrop?: boole
       const apricot = mat(tokenColor("--color-accent-2"), 0.15, 0.05)
       const calm = periwinkle.color.clone()
       const warn = apricot.color.clone()
-      let heat = state.current.alarm ? 1 : 0
+      let heat = state.current.warm ? 1 : 0
       periwinkle.color.lerpColors(calm, warn, heat)
       const geo = new THREE.SphereGeometry(1, backdrop ? 40 : 64, backdrop ? 40 : 64)
 
@@ -136,10 +136,12 @@ export function HeroOrbs({ backdrop = false, alarm = false }: { backdrop?: boole
         })
       }
 
-      // the cluster behind the card
+      // the cluster behind the card; as a backdrop these get homes of their
+      // own all over the screen instead
+      const roam = (): [number, number, number] => [(rand() - 0.5) * 0.75, (rand() - 0.5) * 0.75, -1 - rand() * 4]
       const cluster = [periwinkle, bone, slate, periwinkle, bone, periwinkle, slate, bone, periwinkle, bone, slate, periwinkle, bone, periwinkle, slate, bone]
-      cluster.forEach((m) => add(m, 0.35 + rand() * 0.8))
-      add(apricot, 0.85)
+      cluster.forEach((m) => (backdrop ? add(m, 0.3 + rand() * 0.6, roam()) : add(m, 0.35 + rand() * 0.8)))
+      add(apricot, backdrop ? 0.7 : 0.85, backdrop ? roam() : undefined)
 
       // drifters across the rest of the screen
       const wideAtStart = el.clientWidth >= 1024
@@ -163,10 +165,6 @@ export function HeroOrbs({ backdrop = false, alarm = false }: { backdrop?: boole
         visibleH = 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.z
         visibleW = visibleH * camera.aspect
         const wide = w >= 1024
-        if (backdrop) {
-          center.set(wide ? visibleW * 0.3 : visibleW * 0.3, wide ? visibleH * 0.05 : -visibleH * 0.32, -4)
-          return
-        }
         center.set(wide ? visibleW * 0.3 : visibleW * 0.22, wide ? visibleH * 0.2 : -visibleH * 0.16, -2)
       }
       resize()
@@ -191,22 +189,20 @@ export function HeroOrbs({ backdrop = false, alarm = false }: { backdrop?: boole
       }
 
       const step = (t: number) => {
-        heat += ((state.current.alarm ? 1 : 0) - heat) * 0.05
+        heat += ((state.current.warm ? 1 : 0) - heat) * 0.05
         periwinkle.color.lerpColors(calm, warn, heat)
-        // the hero carries the cluster up and away; the backdrop swings it
-        // from one side of the screen to the other as the page scrolls
-        const swing = Math.cos(scroll * 1.2)
-        const cx = backdrop
-          ? center.x * swing + Math.sin(t * 0.0003) * 0.4
-          : center.x + Math.sin(t * 0.0003) * 0.4
-        const cy = backdrop
-          ? center.y + Math.sin(scroll * 0.9) * visibleH * 0.12 + Math.cos(t * 0.00025) * 0.3
-          : center.y + Math.cos(t * 0.00025) * 0.3 + scroll * visibleH * 0.35
+        // the hero's cluster drifts and is carried up as the page scrolls
+        const cx = center.x + Math.sin(t * 0.0003) * 0.4
+        const cy = center.y + Math.cos(t * 0.00025) * 0.3 + scroll * visibleH * 0.35
         for (const b of balls) {
           if (b.home && backdrop) {
-            // backdrop drifters bob with the scroll and stay on screen
-            const hx = b.home[0] * visibleW + Math.sin(t * 0.0004 + b.phase) * 0.35
-            const hy = b.home[1] * visibleH + Math.cos(t * 0.00035 + b.phase) * 0.3 + Math.sin(scroll * 2 + b.phase) * visibleH * 0.08
+            // every sphere wanders its own slow loop across the screen, and
+            // scrolling stirs the loops
+            const speed = 0.00006 + (b.phase / (Math.PI * 2)) * 0.00007
+            const hx =
+              (b.home[0] + Math.sin(t * speed + b.phase) * 0.2 + Math.sin(scroll * 1.3 + b.phase) * 0.07) * visibleW
+            const hy =
+              (b.home[1] + Math.cos(t * speed * 1.3 + b.phase * 1.7) * 0.2 + Math.cos(scroll * 1.1 + b.phase) * 0.09) * visibleH
             b.v[0] += (hx - b.p[0]) * 0.002
             b.v[1] += (hy - b.p[1]) * 0.002
             b.v[2] += (b.home[2] - b.p[2]) * 0.002
@@ -223,7 +219,7 @@ export function HeroOrbs({ backdrop = false, alarm = false }: { backdrop?: boole
             b.v[1] += (cy - b.p[1]) * 0.0011
             b.v[2] += (center.z - b.p[2]) * 0.0016
             // scrolling scatters the hero's cluster outward
-            if (!backdrop && scroll > 0.01) {
+            if (scroll > 0.01) {
               b.v[0] += (b.p[0] - cx) * 0.003 * scroll
               b.v[1] += (b.p[1] - cy) * 0.003 * scroll
             }
@@ -289,7 +285,7 @@ export function HeroOrbs({ backdrop = false, alarm = false }: { backdrop?: boole
       el.dataset.ready = "true"
       state.current.redraw = () => {
         if (!reduce) return
-        heat = state.current.alarm ? 1 : 0
+        heat = state.current.warm ? 1 : 0
         step(0)
         renderer.render(scene, camera)
       }

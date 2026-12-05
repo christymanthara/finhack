@@ -180,8 +180,9 @@
 .demo { transition: box-shadow 500ms var(--ease-out); }
 /* on /demo the landing's spheres sit behind the whole page; panels are frosted over them */
 .hero-orbs--backdrop { position: fixed; inset: 0; height: 100lvh; pointer-events: none; }
-.hero-orbs--backdrop[data-ready="true"] { opacity: 0.5; }
-@media (min-width: 1024px) { .hero-orbs--backdrop[data-ready="true"] { opacity: 0.75; } }
+.hero-orbs--backdrop[data-ready="true"] { opacity: 0.45; }
+@media (min-width: 1024px) { .hero-orbs--backdrop[data-ready="true"] { opacity: 0.6; } }
+.demo :is(h1, h2, p, dt, dd) { text-shadow: 0 0 18px var(--color-paper), 0 0 6px var(--color-paper); }
 .demo :is(.panel, .switch-bar, .hold-card, .guide-step) { -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
 .demo .panel, .demo .hold-card { background: color-mix(in oklab, var(--color-paper-2) 80%, transparent); }
 .demo .switch-bar:not(.switch-bar--off) { background: color-mix(in oklab, var(--color-paper-2) 80%, transparent); }
