@@ -20,6 +20,7 @@ from invoice_reader import InvoiceRead
 from iban_rules import iban_format_table_json
 from seed import load_seed
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry
+from signing import AgentSigner, ConsentRegistry, SignatureVerifier
 
 SEED = load_seed()
 NORDIC = "Nordic Paper"
@@ -42,15 +43,21 @@ class Ledger:
 # Real OBP when OBP_BANK_ID, OBP_ACCOUNT_ID and OBP_DIRECT_LOGIN_TOKEN are set (issue #2),
 # otherwise the fake ledger so the demo still runs offline.
 BANK = obp_bank.from_env() or Ledger()
+LAST_SIGNED = None  # the last signed Pay request, so it can be replayed
 LAST_ERROR = None  # set when the bank refuses a payment, shown on the page
+# The AI buyer holds the private key; the guard only knows keys with a Consent (#3, #38).
+SIGNER = AgentSigner()
+CONSENTS = ConsentRegistry()
+CONSENTS.grant(SIGNER.public_key)
 GUARD = Sentry(
     BANK,
     suppliers=SEED.suppliers,
     scam_ibans=SEED.scam_ibans,
     iban_directory=obp_iban.from_env(),
+    verifier=SignatureVerifier(CONSENTS),
 )
 
-BUYER = AiBuyer(GUARD.submit)
+BUYER = AiBuyer(GUARD.submit, signer=SIGNER)
 LAST_INVOICE = None  # what the last uploaded invoice was read as, shown on the page
 
 
@@ -194,6 +201,9 @@ def page():
       <h2>AI buyer</h2>
       <p>Pay the seeded invoice. The IBAN and the name match memory.</p>
       <form method="post" action="/pay"><button type="submit">Pay Nordic Paper</button></form>
+      <p class="sub">Signature checks (issues #3, #38). Each one should be held as unknown.</p>
+      <form method="post" action="/pay-tampered"><button class="quiet" type="submit">Change the IBAN after signing</button></form>
+      <form method="post" action="/pay-replay"><button class="quiet" type="submit">Replay the last signed request</button></form>
     </section>
     <section>
       <h2>Attack</h2>
@@ -377,8 +387,23 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _act(self, path, fields):
+        global LAST_SIGNED
         if path == "/pay":
-            GUARD.submit(sender=AI_BUYER, supplier_name=NORDIC, iban=NORDIC_IBAN)
+            LAST_SIGNED = SIGNER.sign(NORDIC, NORDIC_IBAN)
+            GUARD.submit(
+                sender=AI_BUYER, supplier_name=NORDIC, iban=NORDIC_IBAN, signed=LAST_SIGNED
+            )
+        elif path == "/pay-tampered":
+            GUARD.submit(
+                sender=AI_BUYER,
+                supplier_name=NORDIC,
+                iban=ATTACK_HINT,
+                signed=SIGNER.sign(NORDIC, NORDIC_IBAN),
+            )
+        elif path == "/pay-replay" and LAST_SIGNED is not None:
+            GUARD.submit(
+                sender=AI_BUYER, supplier_name=NORDIC, iban=NORDIC_IBAN, signed=LAST_SIGNED
+            )
         elif path == "/sentry":
             on = fields.get("on", ["0"])[0] == "1"
             GUARD.set_sentry(on=on, sender=COLLEAGUE)
