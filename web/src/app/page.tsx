@@ -16,6 +16,7 @@ export default function Landing() {
         <Problem />
         <HowItWorks />
         <Proof />
+        <WhoItsFor />
         <Closing />
       </main>
       <SiteFooter />
@@ -30,9 +31,9 @@ function Hero() {
       <HeroOrbs />
       <div className="container grid min-h-[calc(100svh-4rem)] items-center gap-12 py-16 lg:max-h-[836px] lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:grid-cols-[minmax(0,1fr)_480px] lg:py-0">
         <div className="hero-away flex flex-col gap-6">
-          <h1 className="max-w-[12ch] text-[clamp(2.5rem,4.4vw,4.75rem)] leading-[1.04] text-ink">Your AI pays suppliers, never scammers.</h1>
+          <h1 className="max-w-[12ch] text-[clamp(2.5rem,4.4vw,4.75rem)] leading-[1.04] text-ink">Let AI pay. Keep humans in control.</h1>
           <p className="lead max-w-[34ch] text-ink-2">
-            Sentry sits between AI and bank. New IBANs need a human call.
+            An independent check between AI agents and your business payments.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/demo" className="btn">
@@ -56,19 +57,45 @@ function Hero() {
   )
 }
 
+const facts = [
+  {
+    figure: "€8,600",
+    text: "Paid by a company in Quistello, Lombardy, to an invoice with a swapped IBAN.",
+    source: "Prima Mantova, 18 Sep 2026",
+    href: "https://primadituttomantova.it/cronaca/quistello-bonifico-da-8-600-euro-a-un-falso-fornitore-denunciati-due-giovani/",
+  },
+  {
+    figure: "$3.05B",
+    text: "Lost to business email compromise in 2025, mostly by wire.",
+    source: "FBI IC3 2025 report",
+    href: "https://www.ic3.gov/AnnualReport/Reports/2025_IC3Report.pdf",
+  },
+  {
+    figure: "76%",
+    text: "Of US organizations faced attempted or actual payments fraud in 2025.",
+    source: "AFP 2026 survey",
+    href: "https://www.financialprofessionals.org/about/learn-more/press-releases/Details/over-75-percent-of-us-firms-experienced-payments-fraud-in-2025-while-ai-adoption-for-fraud-mitigation-lags",
+  },
+]
+
 function Problem() {
   return (
-    <section aria-label="Why now" className="border-b border-rule">
-      <div className="reveal container grid gap-6 py-12 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-12">
-        <p className="num font-display text-6xl font-medium sm:text-7xl">$3.05B</p>
-        <div className="flex flex-col gap-2">
-          <p className="lead text-ink-2">
-            Lost to business email compromise in 2025, mostly by wire. Now AI agents pay invoices on their own.
-          </p>
-          <a href="https://www.ic3.gov/AnnualReport/Reports" className="link w-fit text-sm text-muted">
-            FBI IC3 2025 Internet Crime Report
-          </a>
-        </div>
+    <section aria-labelledby="why-now" className="border-b border-rule">
+      <div className="container py-12">
+        <h2 id="why-now" className="reveal max-w-[24ch] text-3xl">
+          Now AI agents pay invoices on their own.
+        </h2>
+        <ul className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
+          {facts.map((fact) => (
+            <li key={fact.figure} className="reveal flex flex-col gap-3 border-t border-rule pt-6">
+              <p className="num font-display text-5xl font-medium sm:text-6xl">{fact.figure}</p>
+              <p className="text-ink-2">{fact.text}</p>
+              <a href={fact.href} className="link w-fit text-sm text-muted">
+                {fact.source}
+              </a>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   )
@@ -77,17 +104,27 @@ function Problem() {
 const steps = [
   {
     title: "Read the invoice",
-    text: "The AI buyer finds the supplier, the amount and the IBAN.",
+    text: "The supplier, the amount and the IBAN, from a PDF or an e-invoice.",
     icon: "M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4",
   },
   {
-    title: "The guard decides",
-    text: "Pay, hold or block, against supplier memory and the scam list.",
+    title: "Identify the sender",
+    text: "The AI buyer, a colleague, or someone unknown.",
+    icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  },
+  {
+    title: "Check supplier memory",
+    text: "The IBAN on the invoice against the one on file and the scam list.",
+    icon: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  },
+  {
+    title: "Pay, hold or block",
+    text: "Each decision is logged with its reasons.",
     icon: "M12 3 5 6v5c0 4.4 3 8.2 7 9.5 4-1.3 7-5.1 7-9.5V6zM9 12l2 2 4-4",
   },
   {
-    title: "A human confirms by phone",
-    text: "Only a colleague releases or refuses a hold, after calling the contract number.",
+    title: "A human decides on a hold",
+    text: "A colleague calls the contract number, then releases or refuses.",
     icon: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z",
   },
 ]
@@ -96,7 +133,7 @@ function HowItWorks() {
   return (
     <section id="how-it-works" className="container py-[var(--section-gap)]">
       <div className="reveal flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
-        <h2>Three steps before any payment.</h2>
+        <h2>Five checks before any payment.</h2>
         <Link href="/demo" className="link">
           Try it in the demo
         </Link>
@@ -118,6 +155,17 @@ function HowItWorks() {
           </li>
         ))}
       </ol>
+      <p className="reveal mt-8 max-w-[60ch] text-muted">
+        Sentry works alongside your bank&rsquo;s security and{" "}
+        <a href="https://www.ecb.europa.eu/paym/integration/retail/instant_payments/html/instant_payments_regulation.en.html" className="link">
+          Verification of Payee
+        </a>{" "}
+        under{" "}
+        <a href="https://eur-lex.europa.eu/eli/reg/2024/886/oj" className="link">
+          Regulation (EU) 2024/886
+        </a>
+        . It does not replace them: it checks the invoice before the payment reaches the bank.
+      </p>
     </section>
   )
 }
@@ -179,21 +227,46 @@ function Tally({
   )
 }
 
+const plans = [
+  { who: "Small and mid-sized companies", price: "€49–149", per: "a month per company" },
+  { who: "Accounting firms", price: "€15", per: "a month per client" },
+]
+
+function WhoItsFor() {
+  return (
+    <section aria-labelledby="who" className="container py-[var(--section-gap)]">
+      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <div className="reveal flex flex-col gap-5">
+          <h2 id="who">Who it&rsquo;s for.</h2>
+          <p className="text-muted">
+            Pricing is a hypothesis we are testing, not a live offer. Next come connectors for accounting
+            software and bank APIs. Later, a shared network where companies warn each other about risky
+            supplier IBANs.
+          </p>
+        </div>
+        <dl className="divide-y divide-rule border-y border-rule">
+          {plans.map((plan) => (
+            <div key={plan.who} className="reveal grid gap-1 py-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline sm:gap-6">
+              <dt className="text-ink-2">{plan.who}</dt>
+              <dd className="flex items-baseline gap-2 sm:justify-end">
+                <span className="num font-display text-4xl font-medium">{plan.price}</span>
+                <span className="text-sm text-muted">{plan.per}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  )
+}
+
 function Closing() {
   return (
-    <section className="container py-[var(--section-gap)]">
-      <div className="reveal-scale glass grid gap-10 p-8 sm:p-12 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:p-16">
-        <div className="flex flex-col gap-5">
-          <h2 className="text-5xl sm:text-6xl">Play the scammer.</h2>
-          <p className="lead text-ink-2">Send Nordic Paper&rsquo;s €1,000 to a new IBAN and watch the hold.</p>
-        </div>
-        <p className="flex flex-col gap-2 lg:items-end lg:text-right">
-          <span className="num font-display text-6xl font-medium sm:text-7xl">
-            €1,000<span className="text-[0.6em] text-muted">.00</span>
-          </span>
-          <span className="text-muted">Nordic Paper&rsquo;s invoice, held until a colleague calls.</span>
-        </p>
-        <div className="flex flex-wrap gap-3 lg:col-span-2">
+    <section className="container pb-[var(--section-gap)]">
+      <div className="reveal-scale glass flex flex-col gap-8 p-8 sm:p-12 lg:p-16">
+        <h2 className="max-w-[18ch] text-4xl sm:text-5xl">The future of payments is autonomous. Trust should not be.</h2>
+        <p className="lead max-w-[40ch] text-ink-2">Send Nordic Paper&rsquo;s €1,000 to a new IBAN and watch the hold.</p>
+        <div className="flex flex-wrap gap-3">
           <Link href="/demo" className="btn">
             Run live attack
           </Link>
