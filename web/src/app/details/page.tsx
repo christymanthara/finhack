@@ -8,6 +8,7 @@ import {
   holdIsOpen,
 } from "@/lib/demo"
 import { chainStatus, type ProofLine } from "@/lib/sentry"
+import { holdTimeline } from "@/lib/hold-timeline"
 
 const senders: Record<string, string> = {
   ai_buyer: "AI buyer",
@@ -107,7 +108,7 @@ async function Record() {
                 <span>Legit invoices passed {board.legitInvoicesPassed}</span>
               </p>
             </div>
-            {filled ? <TransactionTable lines={proof} /> : <EmptyRecord />}
+            {filled ? <TransactionTable lines={proof} all={proof} /> : <EmptyRecord />}
           </section>
           <div className="stack">
             <Accounts proof={proof} />
@@ -145,7 +146,7 @@ function EmptyRecord() {
   )
 }
 
-function TransactionTable({ lines }: { lines: ProofLine[] }) {
+function TransactionTable({ lines, all }: { lines: ProofLine[]; all: ProofLine[] }) {
   return (
     <table className="lines">
       <thead>
@@ -191,6 +192,7 @@ function TransactionTable({ lines }: { lines: ProofLine[] }) {
                   <li key={reason}>{reason}</li>
                 ))}
               </ul>
+              <HoldTimeline line={line} all={all} />
               {line.outcome === "sentry_off" ? <p>Not in either count.</p> : null}
               {line.transactionId ? <p>Transaction {line.transactionId}</p> : null}
             </td>
@@ -200,6 +202,38 @@ function TransactionTable({ lines }: { lines: ProofLine[] }) {
       </tbody>
     </table>
   )
+}
+
+function HoldTimeline({ line, all }: { line: ProofLine; all: ProofLine[] }) {
+  const steps = holdTimeline(line, all)
+  if (steps.length === 0) return null
+  return (
+    <ol className="timeline" aria-label="What happened to this hold">
+      {steps.map((step) => (
+        <li key={step.label} className={`timeline-step timeline-${step.kind}`}>
+          <span className="timeline-what">{step.label}</span>
+          {step.at ? (
+            <time className="num" dateTime={step.at}>
+              {clockSeconds(step.at)}
+            </time>
+          ) : null}
+          {step.by ? (
+            <span className="timeline-by">
+              by {senders[step.by] ?? step.by}, record #{step.recordId}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function clockSeconds(iso: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(new Date(iso))
 }
 
 function Accounts({ proof }: { proof: ProofLine[] }) {
