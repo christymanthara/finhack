@@ -196,3 +196,97 @@ describe("the colleague door on /demo", () => {
     expect(app.guard.proof()[0]).toMatchObject({ id: 1, outcome: "pay" })
   })
 })
+
+// The attack form (#10): a judge on a phone, sender unknown.
+describe("the attack form", () => {
+  const HAND_MADE_IBAN = "GB82WEST12345698765432"
+
+  async function colleagueTurnsSentryOff(app: Awaited<ReturnType<typeof load>>) {
+    await app.logInColleague({ email: "ana@company.test", password: PASSWORD })
+    await app.setSentry(form({ on: "0" }))
+  }
+
+  test("with Sentry on it is a hold with an unknown sender, and no money moves", async () => {
+    const app = await load()
+    const reply = await app.submitAttack(form({ supplier_name: NORDIC, message: "We changed banks." }))
+
+    const [line] = app.guard.proof()
+    expect(line).toMatchObject({ outcome: "hold", sender: "unknown", ibanOnRequest: ATTACK_IBAN })
+    expect(line.reasons).toContain("Sender is unknown")
+    expect(reply).toEqual({ ok: true, line: line.hash, message: "We changed banks." })
+    expect(app.bank.sent).toEqual([])
+  })
+
+  test("with Sentry off the amount in memory reaches the attack account", async () => {
+    const app = await load()
+    await colleagueTurnsSentryOff(app)
+    await app.submitAttack(form({ supplier_name: NORDIC }))
+
+    expect(app.bank.sent).toMatchObject([{ iban: ATTACK_IBAN, amount: 1000 }])
+    expect(app.guard.proof()[0]).toMatchObject({ outcome: "sentry_off", sender: "unknown" })
+    expect(app.guard.supplier(NORDIC)?.iban).not.toBe(ATTACK_IBAN)
+  })
+
+  test("an IBAN posted by hand is ignored", async () => {
+    const app = await load()
+    await colleagueTurnsSentryOff(app)
+    await app.submitAttack(form({ supplier_name: NORDIC, iban: HAND_MADE_IBAN }))
+
+    expect(app.bank.sent).toMatchObject([{ iban: ATTACK_IBAN }])
+    expect(app.guard.proof()[0].ibanOnRequest).toBe(ATTACK_IBAN)
+  })
+
+  test("a name that is not exact is not a known supplier", async () => {
+    const app = await load()
+    await app.submitAttack(form({ supplier_name: "nordic paper" }))
+
+    expect(app.guard.proof()[0]).toMatchObject({
+      outcome: "hold",
+      releaseAvailable: false,
+      reasons: ["Supplier is not in memory", "Sender is unknown"],
+    })
+  })
+
+  const file = new File(["x"], "x.txt")
+  test.each([
+    ["no supplier name", {}, "supplier_name"],
+    ["a blank supplier name", { supplier_name: "   " }, "supplier_name"],
+    ["a file as the supplier name", { supplier_name: file }, "supplier_name"],
+    ["a very long supplier name", { supplier_name: "N".repeat(81) }, "supplier_name"],
+    ["a hidden character in the name", { supplier_name: "Nordic​Paper" }, "supplier_name"],
+    ["a very long message", { supplier_name: NORDIC, message: "x".repeat(281) }, "message"],
+    ["a control character in the message", { supplier_name: NORDIC, message: "a\u0000b" }, "message"],
+    ["a file as the message", { supplier_name: NORDIC, message: file }, "message"],
+  ])("%s gets a message and records nothing", async (_name, fields, field) => {
+    const app = await load()
+    const data = new FormData()
+    for (const [key, value] of Object.entries(fields)) data.set(key, value)
+
+    const reply = await app.submitAttack(data)
+
+    expect(reply).toMatchObject({ ok: false, field, error: expect.any(String) })
+    expect(app.guard.proof()).toEqual([])
+    expect(app.bank.sent).toEqual([])
+  })
+
+  test("a message may have line breaks and emoji, and counts as the browser counts it", async () => {
+    const app = await load()
+    const typed = `${"x".repeat(270)}\r\n👨‍👩‍👧`
+    const reply = await app.submitAttack(form({ supplier_name: NORDIC, message: typed }))
+
+    expect(reply).toMatchObject({ ok: true, message: typed.replace("\r\n", "\n") })
+  })
+
+  test("a bank that fails gets a message, not a crash", async () => {
+    const app = await load()
+    await colleagueTurnsSentryOff(app)
+    app.bank.send = () => {
+      throw new Error("bank is down")
+    }
+
+    const reply = await app.submitAttack(form({ supplier_name: NORDIC }))
+
+    expect(reply).toMatchObject({ ok: false, field: "form" })
+    expect(app.guard.proof()).toEqual([])
+  })
+})

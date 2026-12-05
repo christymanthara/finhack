@@ -116,6 +116,7 @@
 .field:hover { border-color: var(--color-muted); }
 .field:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-focus) 45%, transparent); }
 .field[aria-invalid="true"] { border-color: var(--color-error); }
+.field--area { min-height: 6rem; padding-block: var(--space-sm); resize: vertical; }
 .rise { animation: rise 600ms var(--ease-out) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes drift { from { transform: scale(1.06) translateX(0); } to { transform: scale(1.06) translateX(-3%); } }
@@ -152,6 +153,7 @@
 .status-pill--off { color: var(--color-accent-ink); background: var(--color-accent-2); }
 .status-pill--off .status-pill__dot { animation: breathe 2.4s var(--ease-in-out) infinite; }
 .panel .field { background: var(--color-paper); border-color: var(--color-muted); }
+.panel .field[aria-invalid="true"] { border-color: var(--color-error); }
 .panel { padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
 @media (min-width: 640px) { .panel { padding: var(--space-xl, 32px); } }
 .panel--attack { border-color: color-mix(in oklab, var(--color-accent-2) 35%, var(--color-rule)); }
@@ -167,6 +169,8 @@
 .field--file { padding: var(--space-sm) var(--space-md); min-height: 48px; color: var(--color-ink-2); }
 .field--file::file-selector-button { margin-right: var(--space-md); padding: var(--space-xs) var(--space-md); border: 0; border-radius: var(--radius-pill); background: var(--color-paper-3); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); cursor: pointer; }
 .field--fixed { border-style: dashed; color: var(--color-accent-2); }
+/* a 22-character IBAN still fits the locked field on a 320px phone */
+@media (max-width: 359px) { .field--fixed { padding-inline: var(--space-xs); } }
 .outcome { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 30px; padding: 0 var(--space-md); border-radius: var(--radius-pill); font-weight: 600; white-space: nowrap; }
 .outcome--done { background: var(--color-accent); color: var(--color-accent-ink); }
 .outcome--open { background: var(--color-accent-2); color: var(--color-accent-ink); }
