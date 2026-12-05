@@ -7,11 +7,18 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
+import os
+
+import obp_iban
+from iban_rules import iban_format_table_json
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
 
 NORDIC = "Nordic Paper"
 NORDIC_IBAN = "IT60X0542811101000000123456"
-ATTACK_HINT = "DE89370400440532013000"
+# The attacker's IBAN must be a real Open Bank Project account, or the request is
+# rejected as invalid before it reaches the guard (see "Invalid IBAN" in GLOSSARY.md).
+# Replace this with the sandbox attacker account from issue #1 (or set ATTACKER_IBAN).
+ATTACK_HINT = os.environ.get("ATTACKER_IBAN", "DE89370400440532013000")
 AMOUNT = 1000
 CALLBACK = "+39 02 1234 567"
 
@@ -36,6 +43,7 @@ GUARD = Sentry(
         ),
     ),
     scam_ibans=("GB82WEST12345698765432",),
+    iban_directory=obp_iban.from_env(),
 )
 
 
@@ -132,13 +140,14 @@ def page():
     </section>
     <section>
       <h2>Attack</h2>
-      <p>Unknown sender. The name must match exactly. Example IBAN: {escape(ATTACK_HINT)}</p>
+      <p>Unknown sender. The name must match exactly. The attacker's account is fixed so the payment only goes between the two intended parties.</p>
       <form method="post" action="/attack">
         <label for="supplier">Supplier name</label>
         <input id="supplier" name="supplier_name" value="{escape(NORDIC)}">
         <label for="iban">IBAN</label>
-        <input id="iban" name="iban" placeholder="{escape(ATTACK_HINT)}">
-        <p><button type="submit">Submit attack</button></p>
+        <input id="iban" name="iban" value="{escape(ATTACK_HINT)}" readonly autocomplete="off">
+        <p id="iban-message" class="sub"></p>
+        <p><button id="attack-submit" type="submit">Submit attack</button></p>
       </form>
     </section>
   </div>
@@ -155,6 +164,34 @@ def page():
     <ul>{ledger}</ul>
   </section>
 </main>
+<script>
+const IBAN_FORMATS = {iban_format_table_json()};
+function ibanProblem(raw) {{
+  const iban = raw.replace(/\\s+/g, "").toUpperCase();
+  if (!iban) return "Enter an IBAN.";
+  if (!/^[A-Z]{{2}}\\d{{2}}[A-Z0-9]+$/.test(iban)) return "An IBAN starts with 2 letters and 2 digits, then letters and digits only.";
+  const format = IBAN_FORMATS[iban.slice(0, 2)];
+  if (!format) return "Unknown country code " + iban.slice(0, 2) + ".";
+  if (iban.length !== format.length) return iban.slice(0, 2) + " IBANs have " + format.length + " characters, this has " + iban.length + ".";
+  if (!new RegExp(format.bban).test(iban.slice(4))) return "The account part does not follow the " + iban.slice(0, 2) + " format.";
+  let remainder = 0;
+  for (const ch of iban.slice(4) + iban.slice(0, 4)) {{
+    const digits = /[A-Z]/.test(ch) ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const d of digits) remainder = (remainder * 10 + Number(d)) % 97;
+  }}
+  return remainder === 1 ? "" : "The check digits do not match: this IBAN has a typo.";
+}}
+const ibanInput = document.getElementById("iban");
+const ibanMessage = document.getElementById("iban-message");
+const attackSubmit = document.getElementById("attack-submit");
+function checkIban() {{
+  const problem = ibanProblem(ibanInput.value);
+  ibanMessage.textContent = ibanInput.value ? (problem || "Format looks right.") : "";
+  attackSubmit.disabled = Boolean(problem);
+}}
+ibanInput.addEventListener("input", checkIban);
+checkIban();
+</script>
 </body>
 </html>"""
 
@@ -245,8 +282,9 @@ def _colleague_act(fields, action):
 
 
 def main():
-    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
-    print("Sentry demo at http://127.0.0.1:8765")
+    port = int(os.environ.get("DEMO_PORT", "8765"))
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"Sentry demo at http://127.0.0.1:{port}")
     server.serve_forever()
 
 
