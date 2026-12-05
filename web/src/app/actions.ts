@@ -1,45 +1,31 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { AI_BUYER, COLLEAGUE, UNKNOWN } from "@/lib/sentry"
-import { NORDIC, NORDIC_IBAN, guard } from "@/lib/demo"
+import { act } from "@/lib/guard"
 
-function refresh() {
+async function send(path: string, body: Record<string, unknown> = {}) {
+  await act(path, body)
   revalidatePath("/")
 }
 
 export async function paySeeded() {
-  guard.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
-  refresh()
+  await send("/api/pay")
 }
 
 export async function setSentry(formData: FormData) {
-  guard.setSentry(formData.get("on") === "1", COLLEAGUE)
-  refresh()
+  await send("/api/sentry", { on: formData.get("on") === "1" })
 }
 
 export async function submitAttack(formData: FormData) {
   const name = String(formData.get("supplier_name") ?? "").trim()
   const iban = String(formData.get("iban") ?? "").trim()
-  if (name && iban) guard.submit(UNKNOWN, name, iban)
-  refresh()
+  if (name && iban) await send("/api/attack", { supplier_name: name, iban })
 }
 
 export async function releaseHold(formData: FormData) {
-  colleagueAct(formData, (line) => guard.release(line, COLLEAGUE))
+  await send("/api/release", { id: Number(formData.get("id")) })
 }
 
 export async function refuseHold(formData: FormData) {
-  colleagueAct(formData, (line) => guard.refuse(line, COLLEAGUE))
-}
-
-function colleagueAct(
-  formData: FormData,
-  action: (line: ReturnType<typeof guard.proof>[number]) => void,
-) {
-  const id = Number(formData.get("id"))
-  if (!Number.isInteger(id)) return
-  const line = guard.proof().find((item) => item.id === id)
-  if (line) action(line)
-  refresh()
+  await send("/api/refuse", { id: Number(formData.get("id")) })
 }

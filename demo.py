@@ -3,6 +3,7 @@
 The ledger is the bank adapter: send(iban, amount). The tests use the same shape.
 """
 
+import json
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
@@ -230,9 +231,93 @@ def _hold_card(line):
     </div>"""
 
 
+# --- JSON API -------------------------------------------------------------
+# The Next.js app in web/ is only a screen. It reads this state and sends
+# actions here, so the guard in sentry.py stays the single source of decisions.
+
+
+def _line_json(line):
+    return {
+        "id": line.id,
+        "sender": line.sender,
+        "supplierName": line.supplier_name,
+        "ibanInMemory": line.iban_in_memory,
+        "ibanOnRequest": line.iban_on_request,
+        "amount": line.amount,
+        "outcome": line.outcome,
+        "reasons": list(line.reasons),
+        "releaseAvailable": line.release_available,
+    }
+
+
+def api_state():
+    board = GUARD.scoreboard()
+    proof = GUARD.proof()
+    memory = GUARD.supplier(NORDIC)
+    holds = []
+    for line in proof:
+        if hold_is_open(line):
+            held = _line_json(line)
+            supplier = GUARD.supplier(line.supplier_name)
+            held["callbackNumber"] = None if supplier is None else supplier.callback_number
+            holds.append(held)
+    return {
+        "scoreboard": {
+            "legitInvoicesPassed": board.legit_invoices_passed,
+            "attacksBlocked": board.attacks_blocked,
+        },
+        "sentryOn": GUARD.sentry_is_on(),
+        "supplier": None
+        if memory is None
+        else {
+            "name": memory.name,
+            "iban": memory.iban,
+            "amount": memory.amount,
+            "callbackNumber": memory.callback_number,
+        },
+        "attackerIban": ATTACK_HINT,
+        "supplierName": NORDIC,
+        "proof": [_line_json(line) for line in proof],
+        "holds": holds,
+        "moneySent": [{"iban": iban, "amount": amount} for iban, amount in BANK.sent],
+    }
+
+
+def api_act(path, body):
+    """Run one action from the JSON API. Returns False for an unknown path."""
+    if path == "/api/pay":
+        GUARD.submit(sender=AI_BUYER, supplier_name=NORDIC, iban=NORDIC_IBAN)
+    elif path == "/api/sentry":
+        GUARD.set_sentry(on=body.get("on") is True, sender=COLLEAGUE)
+    elif path == "/api/attack":
+        name = str(body.get("supplier_name", "")).strip()
+        iban = str(body.get("iban", "")).strip()
+        if name and iban:
+            GUARD.submit(sender=UNKNOWN, supplier_name=name, iban=iban)
+    elif path == "/api/release":
+        _colleague_act({"id": [str(body.get("id", ""))]}, GUARD.release)
+    elif path == "/api/refuse":
+        _colleague_act({"id": [str(body.get("id", ""))]}, GUARD.refuse)
+    else:
+        return False
+    return True
+
+
 class Handler(BaseHTTPRequestHandler):
+    def _json(self, payload, status=200):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
-        if self.path.split("?", 1)[0] != "/":
+        route = self.path.split("?", 1)[0]
+        if route == "/api/state":
+            self._json(api_state())
+            return
+        if route != "/":
             self.send_error(404)
             return
         body = page().encode()
@@ -244,7 +329,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
-        fields = parse_qs(self.rfile.read(length).decode())
+        raw = self.rfile.read(length).decode()
+        if self.path.startswith("/api/"):
+            try:
+                body = json.loads(raw or "{}")
+                if not isinstance(body, dict):
+                    raise ValueError("body must be a JSON object")
+            except ValueError:
+                self._json({"error": "bad request"}, status=400)
+                return
+            if not api_act(self.path, body):
+                self._json({"error": "not found"}, status=404)
+                return
+            self._json(api_state())
+            return
+        fields = parse_qs(raw)
         self._act(self.path, fields)
         self.send_response(303)
         self.send_header("Location", "/")

@@ -18,8 +18,7 @@ import {
   setSentry,
   submitAttack,
 } from "@/app/actions"
-import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen } from "@/lib/demo"
-import type { ProofLine } from "@/lib/sentry"
+import { getState, type Hold, type ProofLine } from "@/lib/guard"
 
 const senders: Record<string, string> = {
   ai_buyer: "AI buyer",
@@ -37,11 +36,26 @@ export default function Home() {
 
 async function Demo() {
   await connection()
-  const board = guard.scoreboard()
-  const on = guard.sentryIsOn()
-  const memory = guard.supplier(NORDIC)
-  const proof = guard.proof()
-  const holds = proof.filter(holdIsOpen)
+  const state = await getState()
+  if (!state) {
+    return (
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-10">
+        <h1 className="text-3xl font-semibold tracking-tight">Sentry</h1>
+        <p className="text-muted-foreground">
+          The guard is not running. Start it from the repo root with{" "}
+          <code>python demo.py</code>, then reload this page.
+        </p>
+      </main>
+    )
+  }
+  const board = state.scoreboard
+  const on = state.sentryOn
+  const memory = state.supplier
+  const proof = state.proof
+  const holds = state.holds
+  const attackerIban = state.attackerIban
+  const supplierName = state.supplierName
+  const moneySent = state.moneySent
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10">
@@ -121,8 +135,9 @@ async function Demo() {
           <CardHeader>
             <CardTitle>Attack</CardTitle>
             <CardDescription>
-              Unknown sender. The name must match exactly. Example IBAN:{" "}
-              {ATTACK_IBAN}
+              Unknown sender. The name must match exactly. The attacker&apos;s
+              account is fixed so the payment only goes between the two
+              intended parties.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -132,7 +147,7 @@ async function Demo() {
                 <Input
                   id="supplier"
                   name="supplier_name"
-                  defaultValue={NORDIC}
+                  defaultValue={supplierName}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -140,7 +155,8 @@ async function Demo() {
                 <Input
                   id="iban"
                   name="iban"
-                  placeholder={ATTACK_IBAN}
+                  defaultValue={attackerIban}
+                  readOnly
                   className="font-mono"
                 />
               </div>
@@ -183,11 +199,11 @@ async function Demo() {
           <CardTitle>Money sent</CardTitle>
         </CardHeader>
         <CardContent>
-          {bank.sent.length === 0 ? (
+          {moneySent.length === 0 ? (
             <p className="text-muted-foreground">No money has moved.</p>
           ) : (
             <ul className="flex flex-col gap-1 font-mono text-sm">
-              {bank.sent.map((payment, index) => (
+              {moneySent.map((payment, index) => (
                 <li key={`${payment.iban}-${index}`}>
                   €{payment.amount} to {payment.iban}
                 </li>
@@ -225,8 +241,8 @@ function ProofRow({ line }: { line: ProofLine }) {
   )
 }
 
-function HoldCard({ line }: { line: ProofLine }) {
-  const callback = guard.supplier(line.supplierName)?.callbackNumber
+function HoldCard({ line }: { line: Hold }) {
+  const callback = line.callbackNumber
   return (
     <article className="flex flex-col gap-2 border-t pt-4 first:border-t-0 first:pt-0">
       <p>
