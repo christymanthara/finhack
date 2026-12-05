@@ -38,7 +38,7 @@ python3 -m venv .venv
 .venv/bin/python demo.py
 ```
 
-Without OBP settings the demo uses a fake ledger. To send through the real Open Bank Project sandbox, set these first. `docs/obp-sandbox.md` says how to get the token and what to fix before the first real payment.
+Without OBP settings the demo uses a fake ledger. To send through the real Open Bank Project sandbox, set these first. `docs/obp-sandbox.md` says how to get the token, which payments were verified and what is still open.
 
 ```
 export OBP_DIRECT_LOGIN_TOKEN=...                 # the company owner's DirectLogin token
@@ -81,8 +81,8 @@ Supplier memory and the scam list load from `seed.json` when the demo starts (`s
 
 Use the existing synthetic accounts at `https://apisandbox.openbankproject.com`.
 The bank ID is `sentry-hackathon` and the account directory lists the `owner`
-view on all three accounts. The app settings and what to fix before the first
-real payment are in `docs/obp-sandbox.md`.
+view on all three accounts. The app settings, the payments verified on
+2026-12-05 and what is still open are in `docs/obp-sandbox.md`.
 
 | Sentry role | OBP account ID | Sandbox IBAN |
 | --- | --- | --- |
@@ -119,13 +119,36 @@ for OBP's final decision. A request assigned only to the maker stays pending
 for reconciliation. The terminal shows the path to a private file containing
 any OBP HTTP error body. [OBP maker-checker documentation](https://k3s-portal.openbankproject.com/api-explorer/glossary/Mandates)
 
+**Sandbox payer view.** On the sandbox only,
+`python3 demo.py --obp --obp-payer-view InitiatePaymentsBerlinGroup` has the
+maker answer its own challenge with the sandbox OTP `123`: one call creates
+the request and one answers it, and nobody types an OTP. Before the first
+payment the adapter checks that OBP lets the same user create and approve a
+request through that view (`can_bypass_maker_checker_separation`). It refuses
+outside the sandbox and together with checker views. It answers only the
+bank's OTP after Sentry has decided to send, so a hold still waits for a
+colleague. Details and limits are under
+[Sandbox payer view](docs/obp-sandbox.md#sandbox-payer-view).
+
+**Verified on 2026-12-05, with Sentry on.** EUR 100 to Nordic Paper through
+`owner` completed without a challenge. EUR 1,100 to Nordic Paper through
+`InitiatePaymentsBerlinGroup` got one challenge, which the adapter answered
+once, and completed. Each proof line carries its OBP transaction ID. The
+company went from EUR 4,800 to 3,600 and Nordic Paper from EUR 100 to 1,300.
+A local script drove the repo's guard and adapter for these payments.
+`demo.py --obp` itself has not been run against the sandbox. A EUR 1,000
+request from an earlier test is still pending, and it blocks the seeded
+EUR 1,000 invoice until it is closed
+([Still open](docs/obp-sandbox.md#still-open)).
+
 ### Maker-checker sandbox preflight
 
 The buyer account currently has no `REQUIRED_CHALLENGE_ANSWERS` attribute and
 its visible `owner` view lacks `can_answer_transaction_request_challenge`.
 In this connector, a quorum of one assigns the challenge to the payment
 initiator. For a quorum of two, the sandbox operator needs two authorized human
-checkers apart from the maker and confirmed OTP delivery to both.
+checkers apart from the maker and confirmed OTP delivery to both. This path is
+covered by tests but has not run live.
 
 The operator must provision the following specifically on `sentry-buyer`:
 
@@ -167,8 +190,10 @@ For live sandbox payments, the bank setup also requires:
   An operator with `CanCreateHistoricalTransactionAtBank` can submit it to
   `POST /obp/v5.1.0/banks/sentry-hackathon/management/historical/transactions`.
   Confirm the funding amount first. The two demo sends use EUR 1,000 each,
-  so the buyer needs EUR 2,000 plus any sandbox charges to run both.
+  so the buyer needs EUR 2,000 plus any sandbox charges to run both. The
+  company held EUR 3,600 on 2026-12-05.
   [OBP sandbox funding example](https://github.com/OpenBankProject/do-data-import#create-the-balance)
+
 ## Credits
 
 Every open-source piece we use, with its licence (checked on GitHub and in the installed packages on 2026-12-05). `docs/adr/0006-open-source-pieces.md` says why each was chosen and what the fallback is.
