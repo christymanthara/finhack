@@ -15,7 +15,7 @@ from pathlib import Path
 import obp_iban
 from invoice_reader import InvoiceRead, submit_invoice
 from iban_rules import iban_format_table_json
-from obp import ATTACKER_IBAN, NORDIC_PAPER_IBAN, ObpBank, ObpError
+from obp import ATTACKER_IBAN, DEFAULT_CHALLENGE_TTL, NORDIC_PAPER_IBAN, ObpBank, ObpError, ObpHttpError
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
 
 NORDIC = "Nordic Paper"
@@ -53,6 +53,17 @@ BANK = Ledger()
 GUARD = make_guard(BANK, NORDIC_IBAN)
 
 LAST_INVOICE = None  # what the last uploaded invoice was read as, shown on the page
+
+
+def report_obp_error(error):
+    if isinstance(error, ObpHttpError):
+        try:
+            with tempfile.NamedTemporaryFile(prefix="sentry-obp-error-", suffix=".body", delete=False) as report:
+                report.write(error.body)
+            print(f"OBP error response saved to {report.name}", file=sys.stderr)
+        except OSError:
+            print("Could not save the OBP error response locally.", file=sys.stderr)
+    print(error, file=sys.stderr)
 
 
 def hold_is_open(line):
@@ -305,6 +316,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._act(self.path, parse_qs(raw.decode()))
         except ObpError as error:
+            report_obp_error(error)
             self.send_error(502, str(error).replace("\n", " ").replace("\r", " "))
             return
         self.send_response(303)
@@ -365,11 +377,26 @@ def main():
     global BANK, GUARD, NORDIC_IBAN
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--obp", action="store_true", help="use the live OBP sandbox")
-    if parser.parse_args().obp:
+    parser.add_argument("--obp-checker-view", action="append", default=[],
+                        help="OBP view for a separate checker login; repeat for additional checkers")
+    parser.add_argument("--obp-challenge-ttl", type=int, default=DEFAULT_CHALLENGE_TTL,
+                        help="OBP challenge lifetime in seconds")
+    parser.add_argument("--obp-preflight", action="store_true",
+                        help="verify checker sessions and check for a pending Nordic Paper payment")
+    args = parser.parse_args()
+    if args.obp_checker_view and not args.obp:
+        parser.error("--obp-checker-view requires --obp")
+    if args.obp_preflight and not args.obp_checker_view:
+        parser.error("--obp-preflight requires separate checker sessions via --obp-checker-view")
+    if args.obp:
         try:
-            BANK = ObpBank.from_terminal(NORDIC)
+            BANK = ObpBank.from_terminal(NORDIC, args.obp_checker_view, args.obp_challenge_ttl)
+            if args.obp_preflight:
+                BANK.check_pending_payment(NORDIC_PAPER_IBAN, AMOUNT)
+                print("OBP checker sessions verified. No matching payment is pending.")
+                return 0
         except ObpError as error:
-            print(error, file=sys.stderr)
+            report_obp_error(error)
             return 1
         NORDIC_IBAN = NORDIC_PAPER_IBAN
         GUARD = make_guard(BANK, NORDIC_IBAN)

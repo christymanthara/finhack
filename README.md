@@ -33,15 +33,52 @@ hidden prompts. Open the displayed `127.0.0.1` URL. This mode uses Nordic
 Paper's sandbox IBAN in supplier memory and sends approved requests from
 `sentry-buyer` through the `owner` view.
 
-The adapter sends EUR SEPA requests and records the completed transaction ID
-on the proof line. It uses a single DirectLogin session. When OBP requires
-maker-checker separation, the maker's session cannot approve the challenge.
-OBP rejected that approval in the live test with `OBP-30279`, leaving the
-request pending. An authorized checker must use a separate login to act on the
-existing request. Check the request status and the company's transaction history
-before retrying a payment. [OBP maker-checker documentation](https://k3s-portal.openbankproject.com/api-explorer/glossary/Mandates)
+The maker initiates the EUR SEPA request. The adapter records a transaction ID
+only after OBP confirms completion. If OBP returns a challenge, the adapter
+prompts the separately authenticated checker assigned to it for their OTP.
+For a multi-checker request it submits at most one answer per checker and waits
+for OBP's final decision. A request assigned only to the maker stays pending
+for reconciliation. The terminal shows the path to a private file containing
+any OBP HTTP error body. [OBP maker-checker documentation](https://k3s-portal.openbankproject.com/api-explorer/glossary/Mandates)
 
-Before a live sandbox test, verify the following:
+### Maker-checker sandbox preflight
+
+The buyer account currently has no `REQUIRED_CHALLENGE_ANSWERS` attribute and
+its visible `owner` view lacks `can_answer_transaction_request_challenge`.
+In this connector, a quorum of one assigns the challenge to the payment
+initiator. For a quorum of two, the sandbox operator needs two authorized human
+checkers apart from the maker and confirmed OTP delivery to both.
+
+The operator must provision the following specifically on `sentry-buyer`:
+
+- The `REQUIRED_CHALLENGE_ANSWERS` account attribute for the approved quorum.
+  Creating it requires `CanCreateAccountAttributeAtOneBank` on
+  `sentry-hackathon`.
+- A private checker view with `can_answer_transaction_request_challenge` and
+  `can_add_transaction_request_to_beneficiary`. Keep
+  `can_bypass_maker_checker_separation` off. A source view with
+  `can_create_custom_view` and the target actions can create it. The
+  management alternative requires `CanCreateCustomView`.
+- Access to that view for each approved checker. The grantor needs
+  `can_grant_access_to_custom_views` on their source view. Confirm the sandbox
+  OTP transport and challenge lifetime through the operator.
+
+After provisioning, run the read-only preflight with the actual checker view
+ID once for each authorized human. For example, for a two-checker quorum:
+
+```bash
+python3 demo.py --obp --obp-preflight --obp-checker-view _checker --obp-checker-view _checker
+```
+
+Reconcile any pending Nordic Paper request before a live test. After explicit
+approval for a new sandbox payment, use the same command without
+`--obp-preflight`, submit the Nordic Paper invoice once, and have each checker
+enter their own OTP promptly. Use `--obp-challenge-ttl` with the operator's
+confirmed lifetime if it differs from the 600-second default. Verify the
+request is completed, its transaction ID appears in Sentry's proof, and the
+buyer and supplier balances changed by the expected amounts.
+
+For live sandbox payments, the bank setup also requires:
 
 - The company owner can initiate transactions through `owner`.
 - Both recipient IBANs are registered as beneficiaries of `sentry-buyer`.

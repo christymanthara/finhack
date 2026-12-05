@@ -4,9 +4,12 @@ import json
 import re
 import sys
 import warnings
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from getpass import GetPassWarning, getpass
 from pathlib import Path
+from threading import Lock
+from time import monotonic
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -27,10 +30,34 @@ ACCOUNTS = (
     ("Attacker", "sentry-simulated-recipient"),
 )
 ENV_FILE = Path(__file__).with_name(".env")
+DEFAULT_CHALLENGE_TTL = 600
+OBP_REQUEST_TIMEOUT = 15
+NEXT_CHALLENGE_PENDING = "OBP-40019"
 
 
 class ObpError(Exception):
     pass
+
+
+class ObpHttpError(ObpError):
+    def __init__(self, operation, status, body):
+        super().__init__(f"{operation} failed (HTTP {status}).")
+        self.status = status
+        self.body = body
+        try:
+            data = json.loads(body)
+            message = data.get("message", "") if isinstance(data, dict) else ""
+        except ValueError:
+            message = ""
+        code = re.search(r"\bOBP-\d+\b", message) if isinstance(message, str) else None
+        self.code = code.group() if code else None
+
+
+@dataclass(frozen=True)
+class ObpChecker:
+    user_id: str
+    view_id: str
+    authorization: str = field(repr=False)
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -78,11 +105,12 @@ def request_json(opener, path, operation, authorization, method="GET", body=None
         },
     )
     try:
-        with opener.open(request, timeout=15) as response:
+        with opener.open(request, timeout=OBP_REQUEST_TIMEOUT) as response:
             return json.load(response)
     except HTTPError as error:
-        error.close()
-        raise ObpError(f"{operation} failed (HTTP {error.code}).") from None
+        with error:
+            error_body = error.read()
+        raise ObpHttpError(operation, error.code, error_body) from None
     except (URLError, OSError):
         raise ObpError(f"{operation} could not reach the OBP sandbox.") from None
     except ValueError:
@@ -121,6 +149,50 @@ def prompt_direct_login(opener, consumer_key, label):
     return direct_login(opener, username, password, consumer_key, label)
 
 
+def _session_user_id(opener, authorization):
+    user = request_json(
+        opener, "/obp/v7.0.0/users/current", "Checking the sandbox login", authorization
+    )
+    user_id = user.get("user_id") if isinstance(user, dict) else None
+    if not isinstance(user_id, str) or not user_id:
+        raise ObpError("OBP did not identify this sandbox login.")
+    return user_id
+
+
+def _checker_view_path(view_id):
+    if not isinstance(view_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", view_id):
+        raise ObpError("Invalid OBP checker view ID.")
+    return f"/banks/{BANK_ID}/accounts/{BUYER_ACCOUNT_ID}/{view_id}"
+
+
+def _require_checker_view(opener, authorization, view_id):
+    account = request_json(
+        opener, f"/obp/v6.0.0{_checker_view_path(view_id)}/account",
+        "Checking the approval view", authorization,
+    )
+    views = account.get("views_available", [])
+    actions = next((v.get("allowed_actions", []) for v in views if v.get("view_id") == view_id), [])
+    if (
+        account.get("id") != BUYER_ACCOUNT_ID
+        or "can_answer_transaction_request_challenge" not in actions
+        or "can_bypass_maker_checker_separation" in actions
+        or not {
+            "can_add_transaction_request_to_any_account",
+            "can_add_transaction_request_to_beneficiary",
+        }.intersection(actions)
+    ):
+        raise ObpError(f"OBP view {view_id} must allow challenge answers and enforce maker-checker separation.")
+
+
+def _prompt_checker_otp(checker, amount):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", GetPassWarning)
+        try:
+            return getpass(f"Checker on {checker.view_id}: OTP for EUR {amount} (hidden, Enter to stop): ").strip()
+        except (GetPassWarning, EOFError):
+            raise ObpError("Could not open a hidden checker OTP prompt.") from None
+
+
 def sandbox_balances(opener, consumer_key):
     for label, account_id in ACCOUNTS:
         authorization = prompt_direct_login(opener, consumer_key, label)
@@ -152,19 +224,55 @@ def sandbox_balances(opener, consumer_key):
 class ObpBank:
     """Send from the Sentry sandbox company account for one supplier."""
 
-    def __init__(self, opener, authorization, supplier_name):
+    def __init__(
+        self, opener, authorization, supplier_name, *, maker_user_id=None,
+        checkers=(), answer_challenge=None, challenge_ttl_seconds=DEFAULT_CHALLENGE_TTL,
+    ):
+        self._checkers = {}
+        checker_tokens = set()
+        for checker in checkers:
+            _checker_view_path(checker.view_id)
+            if (
+                not maker_user_id or not checker.user_id or checker.user_id == maker_user_id
+                or checker.user_id in self._checkers or checker.authorization == authorization
+                or checker.authorization in checker_tokens
+            ):
+                raise ObpError("The maker and each checker must have separate OBP identities and sessions.")
+            self._checkers[checker.user_id] = checker
+            checker_tokens.add(checker.authorization)
+        if self._checkers and not callable(answer_challenge):
+            raise ObpError("An OTP prompt is required for challenge approval.")
+        if challenge_ttl_seconds <= OBP_REQUEST_TIMEOUT:
+            raise ObpError("The challenge lifetime must exceed the OBP request timeout.")
+
         self._opener = opener
         self._authorization = authorization
         self._supplier_name = supplier_name
+        self._answer = answer_challenge
+        self._challenge_ttl = challenge_ttl_seconds
+        self._send_lock = Lock()
+        self._unconfirmed = set()
         self.sent = []
 
     @classmethod
-    def from_terminal(cls, supplier_name):
+    def from_terminal(cls, supplier_name, checker_views=(), challenge_ttl_seconds=DEFAULT_CHALLENGE_TTL):
         if not sys.stdin.isatty():
             raise ObpError("Run the OBP demo directly in a terminal to sign in securely.")
         opener = build_opener(NoRedirects())
-        authorization = prompt_direct_login(opener, read_consumer_key(ENV_FILE), "Company")
-        return cls(opener, authorization, supplier_name)
+        key = read_consumer_key(ENV_FILE)
+        authorization = prompt_direct_login(opener, key, "Company maker")
+        maker_user_id = _session_user_id(opener, authorization) if checker_views else None
+        checkers = []
+        for view_id in checker_views:
+            checker_auth = prompt_direct_login(opener, key, f"checker on {view_id}")
+            checker_id = _session_user_id(opener, checker_auth)
+            _require_checker_view(opener, checker_auth, view_id)
+            checkers.append(ObpChecker(checker_id, view_id, checker_auth))
+        return cls(
+            opener, authorization, supplier_name, maker_user_id=maker_user_id,
+            checkers=checkers, answer_challenge=_prompt_checker_otp,
+            challenge_ttl_seconds=challenge_ttl_seconds,
+        )
 
     def send(self, iban, amount):
         try:
@@ -175,6 +283,44 @@ class ObpBank:
         except (InvalidOperation, ValueError):
             raise ObpError("SEPA requires a positive EUR amount with at most two decimal places.") from None
 
+        key = (iban, str(cents))
+        with self._send_lock:
+            if key in self._unconfirmed:
+                raise ObpError("An earlier send was not confirmed. Reconcile it in OBP before retrying.")
+            self.check_pending_payment(iban, cents)
+            self._unconfirmed.add(key)
+            transaction_id = self._send(iban, cents)
+            self.sent.append((iban, amount))
+            self._unconfirmed.remove(key)
+            return transaction_id
+
+    def check_pending_payment(self, iban, amount):
+        """Check the buyer's request list without creating a payment."""
+        result = request_json(
+            self._opener,
+            f"/obp/v5.1.0{_checker_view_path(VIEW_ID)}/transaction-requests",
+            "Checking for pending SEPA requests", self._authorization,
+        )
+        rows = result.get("transaction_requests") if isinstance(result, dict) else None
+        if not isinstance(rows, list):
+            raise ObpError("OBP did not return the buyer's request list.")
+        for row in rows:
+            details = row.get("details", {})
+            value = details.get("value", {})
+            if (
+                row.get("status") in {"INITIATED", "NEXT_CHALLENGE_PENDING", "PENDING", "FORWARDED"}
+                and details.get("to_sepa", {}).get("iban") == iban
+                and value.get("currency") == "EUR"
+            ):
+                try:
+                    same_amount = Decimal(str(value.get("amount"))) == amount
+                except InvalidOperation:
+                    raise ObpError("The amount on an existing pending SEPA request could not be verified.") from None
+                if same_amount:
+                    raise ObpError("An existing SEPA request for this payment is pending. Reconcile it before retrying.")
+
+    def _send(self, iban, cents):
+        started = monotonic()
         result = request_json(
             self._opener,
             SEPA_REQUEST_PATH,
@@ -191,8 +337,8 @@ class ObpBank:
         request_id = result.get("id") if isinstance(result, dict) else None
         if not isinstance(request_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", request_id):
             raise ObpError("OBP did not return a usable SEPA request ID. Check bank history before retrying.")
-        if result.get("status") == "INITIATED":
-            result = self._answer_challenge(request_id, result)
+        if result.get("status") in {"INITIATED", "NEXT_CHALLENGE_PENDING"}:
+            result = self._answer_challenges(request_id, result, cents, started)
 
         if not isinstance(result, dict) or result.get("status") != "COMPLETED":
             raise ObpError(f"OBP did not confirm completion of SEPA request {request_id}.")
@@ -202,27 +348,55 @@ class ObpBank:
             for transaction_id in transaction_ids
         ):
             raise ObpError(f"OBP completed SEPA request {request_id} without a transaction ID.")
-        self.sent.append((iban, amount))
         return transaction_ids[0]
 
-    def _answer_challenge(self, request_id, result):
+    def _answer_challenges(self, request_id, result, amount, started):
         challenges = result.get("challenges")
         if not challenges and result.get("challenge"):
             challenges = [result["challenge"]]
-        if not isinstance(challenges, list) or len(challenges) != 1:
-            raise ObpError(f"SEPA request {request_id} requires authorization outside this demo.")
-        challenge = challenges[0]
-        challenge_id = challenge.get("id") if isinstance(challenge, dict) else None
-        if not isinstance(challenge_id, str) or not challenge_id.strip():
-            raise ObpError(f"OBP did not return a challenge ID for SEPA request {request_id}.")
-        return request_json(
-            self._opener,
-            f"{SEPA_REQUEST_PATH}/{request_id}/challenge",
-            f"Answering the sandbox challenge for SEPA request {request_id}",
-            self._authorization,
-            method="POST",
-            body={"id": challenge_id, "answer": "123"},
-        )
+        if not isinstance(challenges, list):
+            challenges = []
+        eligible = [
+            challenge for challenge in challenges
+            if isinstance(challenge, dict) and challenge.get("user_id") in self._checkers
+        ]
+        if not eligible:
+            raise ObpError(f"SEPA request {request_id} has no challenge for a signed-in checker. It remains pending.")
+
+        used_checkers = set()
+        for challenge in eligible:
+            checker = self._checkers[challenge["user_id"]]
+            if checker.user_id in used_checkers:
+                continue
+            challenge_id = challenge.get("id")
+            if not isinstance(challenge_id, str) or not challenge_id.strip():
+                raise ObpError(f"OBP did not return a usable checker challenge ID for SEPA request {request_id}.")
+            if challenge.get("allowed_attempts") == 0:
+                raise ObpError(f"OBP reports no allowed checker attempts for SEPA request {request_id}.")
+            cutoff = started + self._challenge_ttl - OBP_REQUEST_TIMEOUT
+            if monotonic() >= cutoff:
+                raise ObpError(f"Too little time remains to approve SEPA request {request_id}.")
+            answer = self._answer(checker, amount)
+            if not answer or monotonic() >= cutoff:
+                raise ObpError(f"No timely checker answer was available for SEPA request {request_id}.")
+            used_checkers.add(checker.user_id)
+            try:
+                result = request_json(
+                    self._opener,
+                    f"/obp/v5.1.0{_checker_view_path(checker.view_id)}"
+                    f"/transaction-request-types/SEPA/transaction-requests/{request_id}/challenge",
+                    f"Approving SEPA request {request_id} as a separate checker",
+                    checker.authorization,
+                    method="POST",
+                    body={"id": challenge_id, "answer": answer},
+                )
+            except ObpHttpError as error:
+                if error.status != 400 or error.code != NEXT_CHALLENGE_PENDING:
+                    raise
+                continue
+            if not isinstance(result, dict) or result.get("status") != "NEXT_CHALLENGE_PENDING":
+                return result
+        raise ObpError(f"SEPA request {request_id} still needs more authorized checker approvals.")
 
 
 def main():
