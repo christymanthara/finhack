@@ -8,3 +8,7 @@ Level A was built in the Python prototype (`signing.py`). The AI buyer signs the
 
 Not built: the real Consent and Signal Channel from Open Bank Project (#18). The demo grants the Consent to its own key in code. The TypeScript guard in `web/` does not check signatures.
 
+## Built (issue #16)
+
+The colleague's logged-in session is a server session in `web/` (0011). The Sentry switch, Release and Refuse take the sender from its cookie: `colleague` for a live session, `unknown` otherwise. The attack form stays `unknown` and the AI buyer stays `ai_buyer`, even in a colleague's browser.
+

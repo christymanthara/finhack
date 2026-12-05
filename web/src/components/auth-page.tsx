@@ -10,20 +10,28 @@ export function AuthPage({ mode }: { mode: "login" | "signup" }) {
       <SiteHeader />
       <main className="container flex flex-1 items-start justify-center py-16 sm:py-24">
         <div className="glass w-full max-w-md p-8">
-          <h1 className="text-3xl">{signup ? "Create your account" : "Log in to Sentry"}</h1>
+          <h1 className="text-3xl">{signup ? "Join as a colleague" : "Log in as a colleague"}</h1>
           <p className="mt-2 text-muted">
-            {signup
-              ? "Then try the attack on Nordic Paper."
-              : "Pick up where the demo left off."}
+            Only a colleague turns Sentry on or off, or releases or refuses a hold.
           </p>
           <div className="mt-8">
             <AuthForm mode={mode} />
           </div>
           <p className="mt-6 text-sm text-muted">
-            {signup ? "Already have an account? " : "New to Sentry? "}
-            <Link href={signup ? "/login" : "/signup"} className="link">
-              {signup ? "Log in" : "Get started"}
-            </Link>
+            Not a colleague? The attack on the{" "}
+            <Link href="/demo" className="link">
+              demo
+            </Link>{" "}
+            needs no login.
+            {signup ? (
+              <>
+                {" "}
+                Already joined?{" "}
+                <Link href="/login" className="link">
+                  Log in
+                </Link>
+              </>
+            ) : null}
           </p>
         </div>
       </main>
