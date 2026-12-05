@@ -453,3 +453,149 @@ def test_sentry_off_skips_the_obp_check_even_when_obp_is_unreachable():
     sentry.set_sentry(on=False, sender=COLLEAGUE)
     sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
     assert sentry.proof()[-1].outcome == "sentry_off"
+
+
+# --- Rule coverage for ADR 0003 and 0004 -----------------------------------
+
+
+def test_a_changed_iban_for_a_known_supplier_is_held_and_can_be_released():
+    sentry, bank = make_sentry()
+
+    sentry.submit(AI_BUYER, NORDIC, ATTACK_IBAN)
+
+    line = sentry.proof()[0]
+    assert line.outcome == "hold"
+    assert line.release_available is True
+    assert bank.sent == []
+
+
+def test_a_changed_name_is_a_supplier_not_in_memory_and_cannot_be_released():
+    # ADR 0003: the exact-name lookup replaces a separate name check.
+    sentry, bank = make_sentry()
+
+    sentry.submit(AI_BUYER, "Nordic Paper Ltd", NORDIC_IBAN)
+
+    line = sentry.proof()[0]
+    assert line.outcome == "hold"
+    assert line.reasons == ("Supplier is not in memory",)
+    assert line.release_available is False
+    sentry.release(line, sender=COLLEAGUE)
+    assert bank.sent == []
+
+
+def test_a_block_has_no_release_available_and_wins_over_a_match():
+    bank = RecordingBank()
+    sentry = Sentry(
+        bank,
+        suppliers=(Supplier(NORDIC, SCAM_IBAN, AMOUNT, CALLBACK),),
+        scam_ibans=(SCAM_IBAN,),
+    )
+
+    sentry.submit(COLLEAGUE, NORDIC, SCAM_IBAN)
+
+    line = sentry.proof()[0]
+    assert line.outcome == "block"
+    assert line.release_available is False
+
+
+def test_a_scam_list_iban_is_blocked_for_an_unknown_supplier_too():
+    bank = RecordingBank()
+    sentry = Sentry(bank, suppliers=(), scam_ibans=(SCAM_IBAN,))
+
+    sentry.submit(UNKNOWN, "Nobody Ltd", SCAM_IBAN)
+
+    assert sentry.proof()[0].outcome == "block"
+    assert bank.sent == []
+
+
+def test_an_unknown_sender_cannot_release_a_hold():
+    sentry, bank = make_sentry()
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+
+    sentry.release(sentry.proof()[0], sender=UNKNOWN)
+
+    assert bank.sent == []
+    assert len(sentry.proof()) == 1
+
+
+def test_the_ai_buyer_and_unknown_cannot_refuse_a_hold():
+    sentry, bank = make_sentry()
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+
+    sentry.refuse(sentry.proof()[0], sender=AI_BUYER)
+    sentry.refuse(sentry.proof()[0], sender=UNKNOWN)
+
+    assert len(sentry.proof()) == 1
+
+
+def test_a_colleague_can_refuse_a_hold_that_cannot_be_released():
+    sentry, bank = make_sentry()
+    sentry.submit(AI_BUYER, "Unknown Supplies", ATTACK_IBAN)
+
+    sentry.refuse(sentry.proof()[0], sender=COLLEAGUE)
+
+    assert sentry.proof()[1].outcome == "refuse"
+    assert bank.sent == []
+
+
+def test_only_a_colleague_can_turn_sentry_on_or_off():
+    sentry, bank = make_sentry()
+
+    sentry.set_sentry(on=False, sender=UNKNOWN)
+    assert sentry.sentry_is_on() is True
+
+    sentry.set_sentry(on=False, sender=COLLEAGUE)
+    assert sentry.sentry_is_on() is False
+
+    sentry.set_sentry(on=True, sender=AI_BUYER)
+    sentry.set_sentry(on=True, sender=UNKNOWN)
+    assert sentry.sentry_is_on() is False
+
+    sentry.set_sentry(on=True, sender=COLLEAGUE)
+    assert sentry.sentry_is_on() is True
+
+
+def test_a_hold_cannot_be_released_twice():
+    sentry, bank = make_sentry()
+    sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    hold = sentry.proof()[0]
+
+    sentry.release(hold, sender=COLLEAGUE)
+    sentry.release(hold, sender=COLLEAGUE)
+
+    assert bank.sent == [(ATTACK_IBAN, AMOUNT)]
+
+
+def test_release_sends_the_amount_from_memory_not_from_the_request():
+    sentry, bank = make_sentry()
+    sentry.submit(AI_BUYER, NORDIC, ATTACK_IBAN)
+
+    sentry.release(sentry.proof()[0], sender=COLLEAGUE)
+
+    assert bank.sent == [(ATTACK_IBAN, sentry.supplier(NORDIC).amount)]
+    assert sentry.supplier(NORDIC).iban == ATTACK_IBAN
+    assert sentry.supplier(NORDIC).callback_number == CALLBACK
+
+
+def test_sentry_off_pays_a_known_supplier_for_any_sender_without_changing_memory():
+    for sender in (AI_BUYER, COLLEAGUE, UNKNOWN):
+        sentry, bank = make_sentry()
+        sentry.set_sentry(on=False, sender=COLLEAGUE)
+
+        sentry.submit(sender, NORDIC, ATTACK_IBAN)
+
+        line = sentry.proof()[0]
+        assert line.outcome == "sentry_off"
+        assert bank.sent == [(ATTACK_IBAN, AMOUNT)]
+        assert sentry.supplier(NORDIC).iban == NORDIC_IBAN
+
+
+def test_sentry_off_sends_nothing_for_a_scam_list_iban_to_a_missing_supplier():
+    bank = RecordingBank()
+    sentry = Sentry(bank, suppliers=(), scam_ibans=(SCAM_IBAN,))
+    sentry.set_sentry(on=False, sender=COLLEAGUE)
+
+    sentry.submit(AI_BUYER, "Nobody Ltd", SCAM_IBAN)
+
+    assert sentry.proof()[0].outcome == "no_supplier"
+    assert bank.sent == []
