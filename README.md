@@ -13,6 +13,7 @@ Terms are in `GLOSSARY.md` and the agreed rules in `docs/adr/`.
 | Path | What it is |
 | --- | --- |
 | `sentry.py` | The guard: pay / hold / block, release, refuse, Sentry on/off, proof, scoreboard |
+| `signing.py` | Ed25519 signature for the AI buyer, and the registry of agents with a Consent (#3, #38) |
 | `ai_buyer.py` | The AI buyer: reads an invoice and submits it to the guard, nothing else |
 | `invoice_reader.py` | Reads a PDF, photo or Italian e-invoice into supplier name, amount and IBAN |
 | `obp_bank.py`, `obp_iban.py`, `obp.py` | OBP: send money, check an IBAN is an account, log in and read balances |
