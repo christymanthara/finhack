@@ -109,3 +109,34 @@ def test_unreadable_invoice_is_not_submitted(tmp_path):
 
     assert not invoice.ok
     assert sentry.proof() == ()
+
+
+def test_an_italian_e_invoice_is_read_into_the_same_three_fields():
+    pytest.importorskip("a38")
+
+    invoice = read_invoice(SAMPLES / "nordic_paper_fattura.xml")
+
+    assert invoice.ok
+    assert invoice.method == "a38"
+    assert (invoice.supplier_name, invoice.amount, invoice.iban) == (
+        "Nordic Paper",
+        1000.0,
+        NORDIC_IBAN,
+    )
+
+
+def test_an_e_invoice_goes_through_the_guard_like_any_other():
+    pytest.importorskip("a38")
+    sentry, bank = make_sentry()
+
+    submit_invoice(sentry, AI_BUYER, SAMPLES / "nordic_paper_fattura.xml")
+
+    assert sentry.proof()[-1].outcome == "pay"
+    assert bank.sent == [(NORDIC_IBAN, 1000)]
+
+
+def test_a_broken_e_invoice_does_not_crash(tmp_path):
+    broken = tmp_path / "bad.xml"
+    broken.write_text("<not-an-invoice/>")
+
+    assert not read_invoice(broken).ok

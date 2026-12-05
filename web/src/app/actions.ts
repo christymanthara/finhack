@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { AI_BUYER, COLLEAGUE, UNKNOWN } from "@/lib/sentry"
-import { NORDIC, NORDIC_IBAN, guard } from "@/lib/demo"
+import { NORDIC, NORDIC_IBAN, aiBuyer, guard, lastInvoice } from "@/lib/demo"
 
 function refresh() {
   revalidatePath("/demo")
@@ -10,6 +10,27 @@ function refresh() {
 
 export async function paySeeded() {
   await guard.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
+  refresh()
+}
+
+export async function uploadInvoice(formData: FormData) {
+  const file = formData.get("invoice")
+  if (!(file instanceof File) || file.size === 0) {
+    lastInvoice.set({
+      filename: "(no file)",
+      invoice: { ok: false, error: "could not read invoice: no file" },
+      outcome: "",
+    })
+  } else {
+    const before = guard.proof().length
+    const invoice = await aiBuyer.payInvoice(
+      new Uint8Array(await file.arrayBuffer()),
+      file.name,
+    )
+    const proof = guard.proof()
+    const outcome = invoice.ok && proof.length > before ? proof[proof.length - 1].outcome : ""
+    lastInvoice.set({ filename: file.name, invoice, outcome })
+  }
   refresh()
 }
 

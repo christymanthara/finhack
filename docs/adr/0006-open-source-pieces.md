@@ -37,3 +37,5 @@ These are tiny repos. We read them for ideas and take no code, and we credit any
 - nameproof, name matching: probably https://github.com/nadaboulaares/nameproof (Apache-2.0). Relevant only if a separate name check is kept.
 - agent-policy-examples, rules written as tests: https://github.com/Iceman2050/agent-policy-examples (MIT).
 - know-your-agent, the guard outside the AI buyer: the exact repo and its licence are not confirmed. Several small repos share the name and none showed a licence. Get the link from whoever wrote the plan before using it.
+
+The web app (0010) reads invoices with unpdf (MIT) for PDFs and tesseract.js (Apache-2.0) for photos.

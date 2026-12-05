@@ -18,8 +18,9 @@ import {
   releaseHold,
   setSentry,
   submitAttack,
+  uploadInvoice,
 } from "@/app/actions"
-import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen } from "@/lib/demo"
+import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen, lastInvoice } from "@/lib/demo"
 import type { ProofLine } from "@/lib/sentry"
 
 const senders: Record<string, string> = {
@@ -109,12 +110,22 @@ async function Demo() {
           <CardHeader>
             <CardTitle>AI buyer</CardTitle>
             <CardDescription>
-              Pay the seeded invoice. The IBAN and the name match memory.
+              Reads a PDF or photo. The name and IBAN go to the guard. The
+              amount is shown only: the guard pays the amount in supplier
+              memory.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-4">
+            <form action={uploadInvoice} className="flex flex-col gap-3">
+              <Label htmlFor="invoice">Upload invoice</Label>
+              <Input id="invoice" name="invoice" type="file" accept=".pdf,image/*" />
+              <Button type="submit">Upload invoice</Button>
+            </form>
+            <InvoiceResult />
             <form action={paySeeded}>
-              <Button type="submit">Pay Nordic Paper</Button>
+              <Button type="submit" variant="outline">
+                Pay Nordic Paper
+              </Button>
             </form>
           </CardContent>
         </Card>
@@ -192,6 +203,35 @@ async function Demo() {
         </CardContent>
       </Card>
     </main>
+  )
+}
+
+function InvoiceResult() {
+  const last = lastInvoice.get()
+  if (!last) return null
+  const { filename, invoice, outcome } = last
+  return (
+    <article className="flex flex-col gap-1 border-t pt-4 text-sm">
+      <p className="font-medium">{filename}</p>
+      {invoice.ok ? (
+        <>
+          <p>Supplier: {invoice.supplierName}</p>
+          <p>
+            Amount on invoice: {invoice.amount == null ? "—" : `€${invoice.amount}`}{" "}
+            (display only)
+          </p>
+          <p className="font-mono text-xs">IBAN: {invoice.iban}</p>
+          <p>
+            Guard says:{" "}
+            <Badge variant={badgeFor(outcome)} className="uppercase">
+              {outcome}
+            </Badge>
+          </p>
+        </>
+      ) : (
+        <p>{invoice.error}</p>
+      )}
+    </article>
   )
 }
 

@@ -1,4 +1,6 @@
 import { directoryFromEnv } from "@/lib/obp"
+import { AiBuyer } from "@/lib/ai-buyer"
+import type { InvoiceRead } from "@/lib/invoice-reader"
 import { Sentry, type ProofLine } from "@/lib/sentry"
 
 export const NORDIC = "Nordic Paper"
@@ -21,6 +23,16 @@ export class Ledger {
 const globalDemo = globalThis as unknown as {
   bank?: Ledger
   guard?: Sentry
+  lastInvoice?: LastInvoice
+}
+
+export type LastInvoice = { filename: string; invoice: InvoiceRead; outcome: string }
+
+export const lastInvoice = {
+  get: () => globalDemo.lastInvoice,
+  set: (value: LastInvoice) => {
+    globalDemo.lastInvoice = value
+  },
 }
 
 export const bank = globalDemo.bank ?? new Ledger()
@@ -40,6 +52,8 @@ export const guard =
     ["GB82WEST12345698765432"],
     directoryFromEnv(),
   )
+
+export const aiBuyer = new AiBuyer(guard.submit.bind(guard))
 
 globalDemo.bank = bank
 globalDemo.guard = guard

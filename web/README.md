@@ -5,9 +5,11 @@ This Next.js app holds the guard (`src/lib/sentry.ts`) and the screens. See `doc
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # guard, IBAN and OBP tests
+npm test           # guard, IBAN, OBP and AI buyer tests
 npm run build
 ```
+
+The AI buyer card reads an uploaded invoice (PDF or photo) and submits it to the guard (see `docs/adr/0010-the-ai-buyer-only-submits.md`). Sample invoices are in `../samples/invoices/`. The first photo upload downloads tesseract.js's English data, so it can take a few seconds.
 
 Settings (all optional):
 
