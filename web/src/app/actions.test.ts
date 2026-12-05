@@ -110,7 +110,7 @@ describe("the colleague door on /demo", () => {
     await app.releaseHold(form({ id: 1 }))
     await app.refuseHold(form({ id: 2 }))
 
-    expect(app.bank.sent).toEqual([{ iban: ATTACK_IBAN, amount: 1000 }])
+    expect(app.bank.sent).toMatchObject([{ iban: ATTACK_IBAN, amount: 1000 }])
     expect(app.guard.proof().map((line) => [line.outcome, line.sender])).toEqual([
       ["hold", "unknown"],
       ["hold", "unknown"],

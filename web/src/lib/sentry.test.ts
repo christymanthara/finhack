@@ -7,7 +7,9 @@ import {
   UNKNOWN,
   UNVERIFIED_REASON,
   Sentry,
+  chainStatus,
   type Bank,
+  type ProofLine,
 } from "./sentry"
 import type { IbanDirectory } from "./obp"
 
@@ -381,3 +383,80 @@ describe("Open Bank Project directory", () => {
     expect(sentry.proof()[0].outcome).toBe("sentry_off")
   })
 })
+
+class IdBank implements Bank {
+  sent: [string, number][] = []
+  private next = 1
+
+  send(iban: string, amount: number) {
+    this.sent.push([iban, amount])
+    const id = `obp-${this.next}`
+    this.next += 1
+    return id
+  }
+}
+
+describe("proof page", () => {
+  test("changing one stored line breaks the chain", async () => {
+    const { sentry } = makeSentry()
+    expect(sentry.chainStatus()).toBe("intact")
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    const lines = sentry.proof()
+    expect(sentry.chainStatus()).toBe("intact")
+    expect(lines[1].previousHash).toBe(lines[0].hash)
+    expect(chainStatus(replace(lines, 0, { amount: 1 }))).toBe("broken")
+    expect(chainStatus(replace(lines, 1, { sender: COLLEAGUE }))).toBe("broken")
+    expect(sentry.chainStatus()).toBe("intact")
+    expect(sentry.scoreboard()).toEqual(board(1, 1))
+  })
+
+  test("the transaction id is stored only when money moved", async () => {
+    const bank = new IdBank()
+    const sentry = new Sentry(
+      bank,
+      [{ name: NORDIC, iban: NORDIC_IBAN, amount: AMOUNT, callbackNumber: CALLBACK }],
+      [SCAM_IBAN],
+    )
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
+    expect(sentry.proof()[0]).toMatchObject({ outcome: "pay", transactionId: "obp-1" })
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    expect(sentry.proof()[1]).toMatchObject({ outcome: "hold", transactionId: null })
+    await sentry.submit(AI_BUYER, NORDIC, SCAM_IBAN)
+    expect(sentry.proof()[2]).toMatchObject({ outcome: "block", transactionId: null })
+    await sentry.submit(AI_BUYER, NORDIC, INVALID_IBAN)
+    expect(sentry.proof()[3]).toMatchObject({ outcome: "invalid", transactionId: null })
+    sentry.setSentry(false, COLLEAGUE)
+    await sentry.submit(AI_BUYER, NORDIC, ATTACK_IBAN)
+    expect(sentry.proof()[4]).toMatchObject({
+      outcome: "sentry_off",
+      transactionId: "obp-2",
+    })
+    expect(sentry.scoreboard()).toEqual(board(1, 2))
+    sentry.setSentry(true, COLLEAGUE)
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    const hold = sentry.proof()[5]
+    await sentry.release(hold, COLLEAGUE)
+    expect(hold.outcome).toBe("hold")
+    expect(hold.transactionId).toBeNull()
+    expect(sentry.proof()[6]).toMatchObject({
+      outcome: "release",
+      transactionId: "obp-3",
+    })
+    await sentry.submit(UNKNOWN, "Nobody Ltd", NORDIC_IBAN)
+    const unknownSupplier = sentry.proof()[7]
+    sentry.refuse(unknownSupplier, COLLEAGUE)
+    expect(unknownSupplier.outcome).toBe("hold")
+    expect(sentry.proof()[8]).toMatchObject({ outcome: "refuse", transactionId: null })
+    expect(sentry.scoreboard()).toEqual(board(1, 4))
+    expect(sentry.chainStatus()).toBe("intact")
+  })
+})
+
+function replace(
+  lines: ProofLine[],
+  index: number,
+  patch: Partial<ProofLine>,
+): ProofLine[] {
+  return lines.map((line, i) => (i === index ? { ...line, ...patch } : line))
+}
