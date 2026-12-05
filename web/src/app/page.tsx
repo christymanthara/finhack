@@ -25,26 +25,19 @@ export default function Landing() {
 function Hero() {
   return (
     <section className="relative isolate overflow-hidden">
-      <div className="absolute inset-0 -z-10" aria-hidden>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/hero-fog.jpg"
-          alt=""
-          className="hero__photo h-full w-full object-cover object-[50%_70%]"
-        />
-        <div className="hero-scrim absolute inset-0" />
-      </div>
+      <div className="hero-light absolute inset-0 -z-10" aria-hidden />
+      <div className="hero-grid absolute inset-0 -z-10" aria-hidden />
       <div className="container grid min-h-[calc(100svh-4rem)] items-center gap-12 py-16 lg:max-h-[836px] lg:grid-cols-[minmax(0,1fr)_480px] lg:py-0">
-        <div className="flex flex-col gap-6 text-day-ink">
-          <h1 className="max-w-[11ch]">Your AI pays suppliers, never scammers.</h1>
-          <p className="lead max-w-[30ch] text-day-muted">
+        <div className="flex flex-col gap-6">
+          <h1 className="max-w-[11ch] text-ink">Your AI pays suppliers, never scammers.</h1>
+          <p className="lead max-w-[34ch] text-ink-2">
             Sentry sits between AI and bank. New IBANs need a human call.
           </p>
           <div className="flex flex-wrap gap-3">
-            <Link href="/demo" className="btn btn--day">
+            <Link href="/demo" className="btn">
               Run live attack
             </Link>
-            <Link href="#how-it-works" className="btn btn--fog">
+            <Link href="#how-it-works" className="btn btn--ghost">
               See how it works
             </Link>
           </div>

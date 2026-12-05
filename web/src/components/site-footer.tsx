@@ -9,12 +9,6 @@ export function SiteFooter() {
           <Link href="/demo" className="link">Demo</Link>
           <Link href="/#how-it-works" className="link">How it works</Link>
           <Link href="/login" className="link">Log in</Link>
-          <a
-            href="https://commons.wikimedia.org/wiki/File:Vallee-brouillard.jpg"
-            className="link"
-          >
-            Photograph: Thomas Bresson, CC BY 3.0
-          </a>
         </nav>
       </div>
     </footer>

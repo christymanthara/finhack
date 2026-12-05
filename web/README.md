@@ -27,5 +27,4 @@ To regenerate the IBAN country table from schwifty (from the repo root):
 
 - Landing design system: [Hallmark](https://github.com/nutlope/hallmark) (MIT), theme Dusk.
 - Fonts: Wix Madefor Display and Wix Madefor Text (SIL Open Font License), Geist Mono (SIL Open Font License), via `next/font`.
-- Hero photograph: "Vallée brouillard" by Thomas Bresson, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Vallee-brouillard.jpg).
 - UI: Next.js, React, Tailwind CSS, shadcn/ui on Base UI, lucide-react (all MIT).
