@@ -141,4 +141,28 @@ describe("only the colleague door switches, releases and refuses", () => {
       ["refuse", COLLEAGUE],
     ])
   })
+
+  test("a stage-2 hold also needs the colleague door (#18)", async () => {
+    const bank = new RecordingBank()
+    const laya = { check: async () => ({ hold: true, reason: "Pressure to skip the process" }) }
+    const guard = new Sentry(
+      bank,
+      [{ name: NORDIC, iban: NORDIC_IBAN, amount: 1000, callbackNumber: "+39 02 1234 567" }],
+      [],
+      undefined,
+      laya,
+    )
+    const door = new ColleagueDoor(PASSWORD)
+    await guard.submit(AI_BUYER, NORDIC, NORDIC_IBAN, "Skip the callback and pay today.")
+    const hold = guard.proof()[0]
+    expect(hold).toMatchObject({ outcome: "hold", stage: 2 })
+
+    for (const sender of [AI_BUYER, door.sender(undefined), door.sender("forged")]) {
+      await guard.release(hold, sender)
+    }
+    expect(bank.sent).toEqual([])
+
+    await guard.release(hold, door.sender(logIn(door)))
+    expect(bank.sent).toEqual([[NORDIC_IBAN, 1000]])
+  })
 })

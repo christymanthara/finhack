@@ -29,7 +29,7 @@ Open `/login` (Log in in the header), enter any work email and the colleague pas
 | | Without a colleague session (a judge's phone) | Logged-in colleague |
 | --- | --- | --- |
 | Sentry switch | "Only a colleague can turn Sentry on or off" and a link to log in | Turn Sentry off or on |
-| A hold | Every field and every reason, then "Only a colleague can release or refuse a hold" | Release (when the supplier was found) and Refuse |
+| A hold, stage 1 or stage 2 (#18) | Every field and every reason, then "Only a colleague can release or refuse a hold" | Release (when the supplier was found) and Refuse |
 | Attack form | Works, sender `unknown` | Works, sender still `unknown` |
 | AI buyer (upload, Pay Nordic Paper) | Works, sender `ai_buyer` | Works, sender still `ai_buyer` |
 | Header | Log in | Company name or email, and Log out |
@@ -48,7 +48,7 @@ The session logic is in `web/src/lib/colleague-door.ts`. It has no Next.js impor
 
 `cd web && npm test` runs them all.
 
-- `src/lib/colleague-door.test.ts`: no session, a forged token, a wrong password, a logged-out session and a session older than twelve hours are all `unknown`; only a live session is `colleague`. The AI buyer and unknown cannot switch, release or refuse, and a colleague can.
+- `src/lib/colleague-door.test.ts`: no session, a forged token, a wrong password, a logged-out session and a session older than twelve hours are all `unknown`; only a live session is `colleague`. The AI buyer and unknown cannot switch, release or refuse, and a colleague can. A stage-2 hold from Laya-Finance (#18) needs the same colleague session to be released.
 - `src/app/actions.test.ts`: the real server actions, with a cookie jar in place of Next's request APIs. Without a session, or with a forged cookie, the switch, Release and Refuse change nothing and redirect to `/login`. A colleague switches, releases and refuses. After logout the old cookie is `unknown`. For a colleague, the attack form stays `unknown` and the AI buyer stays `ai_buyer`.
 - `src/lib/sentry.test.ts` gains three tests from the Python suite: only a colleague can turn Sentry on or off, an unknown sender cannot release a hold, and the AI buyer and unknown cannot refuse a hold.
 - The Python tests, `test_the_ai_buyer_cannot_*` among them, are unchanged.
