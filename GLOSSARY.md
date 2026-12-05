@@ -33,7 +33,7 @@ A supplier's request to be paid, carrying the supplier name, the amount, and an 
 _Avoid_: bill, payment request
 
 **AI buyer**:
-The part of Sentry that asks for a supplier payment. It cannot approve its own request.
+The part of Sentry that asks for a supplier payment. It reads an invoice and submits the supplier name and IBAN to the guard. It cannot approve its own request.
 _Avoid_: robot buyer, accounts-payable agent, agent
 
 **Sender**:
