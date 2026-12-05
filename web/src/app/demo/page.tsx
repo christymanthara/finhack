@@ -63,10 +63,10 @@ async function Demo() {
       <div className="container flex flex-col gap-10 py-10 lg:py-14">
         <header className="py-6 lg:py-16">
           <div className="demo-intro flex flex-col gap-4">
-            <h1 className="max-w-[16ch] text-[clamp(2.25rem,4vw,3.5rem)]">Try to scam the AI buyer.</h1>
+            <h1 className="max-w-[16ch] text-[clamp(2.25rem,4vw,3.5rem)]">Watch Sentry stop a fake invoice.</h1>
             <p className="lead max-w-[46ch] text-ink-2">
-              Nordic Paper is in supplier memory. Pay it honestly, then send a fake invoice, then
-              switch Sentry off and send it again.
+              Nordic Paper is a known supplier. Pay it honestly, send a fake invoice, then try the
+              same invoice with Sentry off.
             </p>
           </div>
         </header>
@@ -291,7 +291,7 @@ function guideSteps(proof: ProofLine[]): Step[] {
       done: proof.some((l) => l.sender === "unknown" && (l.outcome === "hold" || l.outcome === "block")),
     },
     {
-      title: "Switch Sentry off, attack again",
+      title: "Attack with Sentry off",
       text: "Without the guard the money goes to the scammer's IBAN.",
       href: "#sentry-switch",
       done: proof.some((l) => l.outcome === "sentry_off"),
@@ -303,14 +303,14 @@ function Guide({ steps }: { steps: Step[] }) {
   const current = steps.findIndex((s) => !s.done)
   return (
     <nav aria-label="How to run the demo">
-      <ol className="grid gap-px overflow-hidden rounded-[var(--radius-card)] border border-rule bg-rule md:grid-cols-3">
+      <ol className="grid gap-px overflow-hidden rounded-[var(--radius-card)] border border-rule bg-rule lg:grid-cols-3">
         {steps.map((step, i) => {
           const state = step.done ? "done" : i === current ? "now" : "later"
           return (
             <li key={step.title} className={`guide-step guide-step--${state}`}>
               <a href={step.href} className="flex h-full flex-col gap-2 p-5" aria-current={state === "now" ? "step" : undefined}>
-                <span className="flex items-center gap-3">
-                  <span className="guide-step__mark" aria-hidden>
+                <span className="flex items-start gap-3">
+                  <span className="guide-step__mark shrink-0" aria-hidden>
                     {step.done ? (
                       <svg viewBox="0 0 24 24" className="size-4">
                         <path d="M5 12.5 10 17l9-10" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
@@ -319,7 +319,7 @@ function Guide({ steps }: { steps: Step[] }) {
                       <span className="num">{i + 1}</span>
                     )}
                   </span>
-                  <span className="font-medium text-ink">{step.title}</span>
+                  <span className="pt-0.5 font-medium text-ink">{step.title}</span>
                   {step.done ? <span className="sr-only">(done)</span> : null}
                 </span>
                 <span className="text-sm text-ink-2">{step.text}</span>
