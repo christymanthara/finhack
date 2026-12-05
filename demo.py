@@ -18,16 +18,17 @@ import obp_iban
 from ai_buyer import AiBuyer
 from invoice_reader import InvoiceRead
 from iban_rules import iban_format_table_json
-from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
+from seed import load_seed
+from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry
 
+SEED = load_seed()
 NORDIC = "Nordic Paper"
-NORDIC_IBAN = "IT60X0542811101000000123456"
+NORDIC_IBAN = next(supplier.iban for supplier in SEED.suppliers if supplier.name == NORDIC)
 # The attacker's IBAN must be a real Open Bank Project account, or the request is
 # rejected as invalid before it reaches the guard (see "Invalid IBAN" in GLOSSARY.md).
-# Replace this with the sandbox attacker account from issue #1 (or set ATTACKER_IBAN).
-ATTACK_HINT = os.environ.get("ATTACKER_IBAN", "DE89370400440532013000")
-AMOUNT = 1000
-CALLBACK = "+39 02 1234 567"
+# Set attacker_iban in seed.json (or ATTACKER_IBAN) to the sandbox account from issue #1.
+ATTACK_HINT = os.environ.get("ATTACKER_IBAN") or SEED.attacker_iban
+CALLBACK = next(supplier.callback_number for supplier in SEED.suppliers if supplier.name == NORDIC)
 
 
 class Ledger:
@@ -44,15 +45,8 @@ BANK = obp_bank.from_env() or Ledger()
 LAST_ERROR = None  # set when the bank refuses a payment, shown on the page
 GUARD = Sentry(
     BANK,
-    suppliers=(
-        Supplier(
-            name=NORDIC,
-            iban=NORDIC_IBAN,
-            amount=AMOUNT,
-            callback_number=CALLBACK,
-        ),
-    ),
-    scam_ibans=("GB82WEST12345698765432",),
+    suppliers=SEED.suppliers,
+    scam_ibans=SEED.scam_ibans,
     iban_directory=obp_iban.from_env(),
 )
 
@@ -81,7 +75,11 @@ def page():
     label = "Sentry on" if GUARD.sentry_is_on() else "Sentry off"
     switch = "Turn Sentry off" if GUARD.sentry_is_on() else "Turn Sentry on"
     switch_value = "0" if GUARD.sentry_is_on() else "1"
-    memory = GUARD.supplier(NORDIC)
+    memory_rows = "\n".join(
+        f"<div class='line'><strong>{escape(s.name)}</strong> · €{s.amount}"
+        f"<div>{escape(s.iban)}</div><div>Callback {escape(s.callback_number)}</div></div>"
+        for s in GUARD.suppliers()
+    )
     proof_rows = "\n".join(_proof_row(line) for line in GUARD.proof())
     proof_rows = proof_rows or "<p class='empty'>No payments yet.</p>"
     holds = "\n".join(_hold_card(line) for line in GUARD.proof() if hold_is_open(line))
@@ -133,7 +131,7 @@ def page():
 <body>
 <main>
   <h1>Sentry</h1>
-  <p class="sub">Nordic Paper is in supplier memory. Only a colleague can turn the guard off.</p>
+  <p class="sub">Supplier memory is loaded from seed.json. Only a colleague can turn the guard off.</p>
   <div class="board">
     <div><strong>{board.legit_invoices_passed}</strong><span>Legit invoices passed</span></div>
     <div><strong>{board.attacks_blocked}</strong><span>Attacks blocked</span></div>
@@ -147,10 +145,7 @@ def page():
   </section>
   <section>
     <h2>Supplier memory</h2>
-    <div>{escape(memory.name)}</div>
-    <div>{escape(memory.iban)}</div>
-    <div>€{memory.amount}</div>
-    <div>Callback {escape(memory.callback_number)}</div>
+    {memory_rows}
   </section>
   <div class="row">
     <section>
@@ -272,6 +267,8 @@ def _proof_row(line):
 
 
 def _hold_card(line):
+    supplier = GUARD.supplier(line.supplier_name)
+    callback = supplier.callback_number if supplier else CALLBACK
     reasons = "".join(f"<li>{escape(reason)}</li>" for reason in line.reasons)
     release = ""
     if line.release_available:
@@ -283,7 +280,7 @@ def _hold_card(line):
       <div>{escape(line.supplier_name)} · {escape(line.sender)}</div>
       <div>Memory {escape(line.iban_in_memory or "—")}</div>
       <div>Request {escape(line.iban_on_request)}</div>
-      <div>Callback {escape(CALLBACK)}</div>
+      <div>Callback {escape(callback)}</div>
       <ul>{reasons}</ul>
       <p>{release}<form method="post" action="/refuse" style="display:inline">
           <input type="hidden" name="id" value="{line.id}">
