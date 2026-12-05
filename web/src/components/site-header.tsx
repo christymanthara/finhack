@@ -94,11 +94,13 @@ async function Account({ app }: { app: boolean }) {
         <span className="hidden text-ink-2 sm:inline">
           {colleague.company ?? colleague.email}
         </span>
-        <form action={logOutColleague}>
-          <button type="submit" className="btn btn--ghost btn--sm">
-            Log out
-          </button>
-        </form>
+        {colleague.presenter ? null : (
+          <form action={logOutColleague}>
+            <button type="submit" className="btn btn--ghost btn--sm">
+              Log out
+            </button>
+          </form>
+        )}
       </>
     )
   }
