@@ -37,9 +37,12 @@ The existing token-only Python mode uses `OBP_DIRECT_LOGIN_TOKEN`,
 `OBP_BANK_ID` and `OBP_ACCOUNT_ID` from the process environment.
 `OBP_BASE_URL` and `OBP_VIEW_ID` default to apisandbox and `owner`. Keep any
 token in the local environment. This mode leaves a challenged payment pending.
-Both Python modes use the same SEPA adapter. The Next.js demo uses the
-in-memory ledger. If `OBP_DIRECT_LOGIN_TOKEN` is set, its OBP calls check IBAN
-existence.
+Both Python modes use the same SEPA adapter. The Next.js demo uses the same
+flow in `web/src/lib/obp-bank.ts` when `OBP_DIRECT_LOGIN_TOKEN`, `OBP_BANK_ID` and
+`OBP_ACCOUNT_ID` are set (`OBP_VIEW_ID` is the payer view, `OBP_READ_VIEW_ID`
+defaults to `owner`); otherwise it uses the in-memory ledger. With the token,
+its OBP calls also check IBAN existence, and a room scan creates the visitor's
+account and adds it as a counterparty before the first payment (#24).
 
 ## Sandbox payer view
 

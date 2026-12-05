@@ -1,5 +1,9 @@
 import { Suspense } from "react"
+import { headers } from "next/headers"
 import { connection } from "next/server"
+import { AutoRefresh } from "@/components/auto-refresh"
+import { RoomBanks } from "@/components/room-banks"
+import { phoneOrigin } from "@/lib/phone-url"
 import { ColleagueOnly } from "@/components/colleague-only"
 import { FileField } from "@/components/file-field"
 import { IbanField } from "@/components/iban-field"
@@ -26,6 +30,8 @@ import {
   lastInvoice,
 } from "@/lib/demo"
 import { formatEuro, groupIban } from "@/lib/format"
+import { SENTRY_BANK } from "@/lib/banks"
+import { outcomes } from "@/lib/outcomes"
 import { chainStatus, type ProofLine } from "@/lib/sentry"
 
 const senders: Record<string, string> = {
@@ -34,18 +40,6 @@ const senders: Record<string, string> = {
   unknown: "Unknown sender",
 }
 
-// One word per outcome, and the signal it takes: periwinkle is done,
-// apricot is waiting, error is stopped.
-const outcomes: Record<string, { label: string; tone: "done" | "open" | "stop" | "quiet" }> = {
-  pay: { label: "Paid", tone: "done" },
-  release: { label: "Released", tone: "done" },
-  hold: { label: "Held", tone: "open" },
-  block: { label: "Blocked", tone: "stop" },
-  refuse: { label: "Refused", tone: "stop" },
-  invalid: { label: "Invalid IBAN", tone: "stop" },
-  no_supplier: { label: "Unknown supplier", tone: "open" },
-  sentry_off: { label: "Paid, Sentry off", tone: "quiet" },
-}
 
 export default function Home() {
   return (
@@ -58,6 +52,11 @@ export default function Home() {
 async function Demo() {
   await connection()
   const colleague = (await currentColleague()) !== null
+  const requestHeaders = await headers()
+  const { origin, reachable } = phoneOrigin(
+    requestHeaders.get("host") ?? "localhost:3000",
+    requestHeaders.get("x-forwarded-proto") ?? "http",
+  )
   const board = guard.scoreboard()
   const on = guard.sentryIsOn()
   const memory = guard.supplier(NORDIC)
@@ -73,6 +72,7 @@ async function Demo() {
   return (
     <main className={`demo relative isolate flex flex-1 flex-col ${on ? "" : "demo--off"}`}>
       <HeroOrbs backdrop warm={on} />
+      <AutoRefresh />
       <div className="container flex flex-col gap-10 py-10 lg:py-14">
         <header className="py-6 lg:py-16">
           <div className="demo-intro flex flex-col gap-4">
@@ -134,7 +134,12 @@ async function Demo() {
             </dd>
           </div>
         </dl>
-        <p className="-mt-6 text-sm text-muted">A payment sent while Sentry is off is in neither count.</p>
+        <p className="-mt-6 text-sm text-muted">
+          The scoreboard is for the Sentry bank, {SENTRY_BANK.name}. A payment sent while Sentry is
+          off is in neither count.
+        </p>
+
+        <RoomBanks origin={origin} reachable={reachable} />
 
         {lost > 0 ? (
           <section aria-label="Money lost" role="status" className="loss enter flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
