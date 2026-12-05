@@ -469,3 +469,34 @@ def test_terminal_payer_session_reads_through_owner_and_writes_through_the_payer
     assert calls == [PAYER_VIEW]
     assert bank._read_path.endswith("/sentry-buyer/owner")
     assert bank._account_path.endswith(f"/sentry-buyer/{PAYER_VIEW}")
+
+
+def test_balances_lists_only_accounts_with_a_token():
+    import obp_bank
+
+    seen = []
+
+    def request_for(base, token):
+        def request(method, path, body):
+            seen.append((token, path))
+            return 200, {"balance": {"currency": "EUR", "amount": "100.00"}}
+
+        return request
+
+    env = {"OBP_BANK_ID": "b", "OBP_SUPPLIER_TOKEN": "t1", "OBP_DIRECT_LOGIN_TOKEN": "t0", "OBP_ACCOUNT_ID": "co"}
+    assert obp_bank.balances(env, request_for) == [
+        ("Company", ("EUR", 100.0)),
+        ("Nordic Paper", ("EUR", 100.0)),
+    ]
+    assert seen == [
+        ("t0", "/obp/v5.1.0/banks/b/accounts/co/owner/account"),
+        ("t1", "/obp/v5.1.0/banks/b/accounts/sentry-supplier/owner/account"),
+    ]
+    assert obp_bank.balances({}, request_for) == []
+
+
+def test_balances_skips_an_unreadable_account():
+    import obp_bank
+
+    env = {"OBP_BANK_ID": "b", "OBP_ATTACKER_TOKEN": "t"}
+    assert obp_bank.balances(env, lambda base, token: lambda m, p, b: (401, {})) == []

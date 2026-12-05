@@ -26,6 +26,7 @@ import {
   lastInvoice,
 } from "@/lib/demo"
 import { formatEuro, groupIban } from "@/lib/format"
+import { balancesFromEnv } from "@/lib/obp"
 import { chainStatus, type ProofLine } from "@/lib/sentry"
 
 const senders: Record<string, string> = {
@@ -63,6 +64,7 @@ async function Demo() {
   const memory = guard.supplier(NORDIC)
   const proof = guard.proof()
   const holds = proof.filter(holdIsOpen)
+  const balances = await balancesFromEnv()
   const last = lastAction.get()
   const lastLine = last?.lineId ? proof.find((line) => line.id === last.lineId) : undefined
   // money that reached an IBAN other than the one in supplier memory
@@ -289,6 +291,18 @@ async function Demo() {
 
         <section aria-labelledby="money" className="reveal flex flex-col gap-4">
           <h2 id="money" className="text-2xl">Money sent</h2>
+          {balances.length > 0 ? (
+            <div>
+              <p className="text-sm text-muted">OBP balances</p>
+              <ul className="num">
+                {balances.map((row) => (
+                  <li key={row.label}>
+                    {row.label}: {row.amount.toFixed(2)} {row.currency}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {bank.sent.length === 0 ? (
             <p className="text-muted">No money has moved.</p>
           ) : (
@@ -563,7 +577,7 @@ function HoldCard({ line, colleague }: { line: ProofLine; colleague: boolean }) 
             <form action={releaseHold}>
               <input type="hidden" name="id" value={line.id} />
               <button type="submit" className="btn btn--ghost">
-                Release
+                Valid supplier-approve request
               </button>
             </form>
           ) : null}

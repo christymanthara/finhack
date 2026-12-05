@@ -37,6 +37,45 @@ class ObpBank(SepaBank):
         return data
 
 
+# The three sandbox accounts, each with its own owner login (docs/obp-sandbox.md).
+# An account without a token is left out of the list.
+BALANCE_ACCOUNTS = (
+    ("Company", "OBP_ACCOUNT_ID", "sentry-buyer", "OBP_DIRECT_LOGIN_TOKEN"),
+    ("Nordic Paper", None, "sentry-supplier", "OBP_SUPPLIER_TOKEN"),
+    ("Attacker", None, "sentry-simulated-recipient", "OBP_ATTACKER_TOKEN"),
+)
+
+
+def read_balance(request, bank_id, account_id, view_id="owner"):
+    """(currency, amount) of one account, or None if it cannot be read."""
+    try:
+        status, data = request("GET", f"/obp/v5.1.0/banks/{bank_id}/accounts/{account_id}/{view_id}/account", None)
+        if status == 200:
+            return data["balance"]["currency"], float(data["balance"]["amount"])
+    except Exception:
+        pass
+    return None
+
+
+def balances(environ=None, request_for=None):
+    """[(label, (currency, amount))] for the accounts whose token is set and
+    whose balance can be read."""
+    environ = os.environ if environ is None else environ
+    request_for = request_for or (lambda base, token: direct_login_request(base, token))
+    base_url = environ.get("OBP_BASE_URL", BASE_URL)
+    bank_id = environ.get("OBP_BANK_ID")
+    rows = []
+    for label, account_variable, default_account, variable in BALANCE_ACCOUNTS:
+        account_id = (account_variable and environ.get(account_variable)) or default_account
+        token = environ.get(variable)
+        if not (token and bank_id):
+            continue
+        balance = read_balance(request_for(base_url, token), bank_id, account_id, environ.get("OBP_VIEW_ID", "owner"))
+        if balance:
+            rows.append((label, balance))
+    return rows
+
+
 def direct_login_request(base_url, token):
     opener = build_opener(NoRedirects())
     authorization = "DirectLogin token=" + header_value(token, "DirectLogin token")
