@@ -13,6 +13,7 @@ COLLEAGUE = "colleague"
 UNKNOWN = "unknown"
 
 UNVERIFIED_REASON = "Could not check this IBAN with Open Bank Project"
+SIGNATURE_REASON = "AI buyer signature missing, invalid, changed, or replayed"
 
 
 @dataclass(frozen=True)
@@ -83,8 +84,10 @@ def _own_iban_is_valid(iban):
 
 
 class Sentry:
-    def __init__(self, bank, suppliers, scam_ibans, iban_directory=None):
+    def __init__(self, bank, suppliers, scam_ibans, iban_directory=None, verifier=None):
         self._bank = bank
+        self._verifier = verifier
+        self._signature_failed = False
         self._iban_directory = iban_directory
         self._suppliers = {supplier.name: supplier for supplier in suppliers}
         self._scam_ibans = {_compact_iban(iban) for iban in scam_ibans}
@@ -105,7 +108,15 @@ class Sentry:
     def supplier(self, name):
         return self._suppliers.get(name)
 
-    def submit(self, sender, supplier_name, iban):
+    def submit(self, sender, supplier_name, iban, signed=None):
+        self._signature_failed = False
+        if (
+            sender == AI_BUYER
+            and self._verifier is not None
+            and not self._verifier.verify(signed, supplier_name, iban)
+        ):
+            sender = UNKNOWN
+            self._signature_failed = True
         supplier = self._suppliers.get(supplier_name)
         if not _iban_is_valid(iban):
             self._record(
@@ -281,6 +292,8 @@ class Sentry:
         )
 
     def _record(self, **fields):
+        if self._signature_failed and fields["outcome"] == "hold":
+            fields["reasons"] = tuple(fields["reasons"]) + (SIGNATURE_REASON,)
         line = ProofLine(id=len(self._proof) + 1, **fields)
         self._proof.append(line)
         return line
