@@ -33,7 +33,7 @@ const ATTACK_IBAN = "DE89370400440532013000"
 async function load() {
   jar.clear()
   const demoState = globalThis as Record<string, unknown>
-  for (const key of ["guard", "bank", "lastInvoice", "colleagueDoor"]) delete demoState[key]
+  for (const key of ["guard", "bank", "lastInvoice", "lastAction", "colleagueDoor"]) delete demoState[key]
   vi.resetModules()
   vi.stubEnv("COLLEAGUE_PASSWORD", PASSWORD)
   vi.stubEnv("OBP_DIRECT_LOGIN_TOKEN", "")
@@ -143,5 +143,32 @@ describe("the colleague door on /demo", () => {
       ["hold", "unknown"],
       ["pay", "ai_buyer"],
     ])
+  })
+
+  test("Start over is a colleague door: without a session it clears nothing", async () => {
+    const app = await load()
+    await app.paySeeded()
+    await app.submitAttack(form({ supplier_name: NORDIC, iban: ATTACK_IBAN }))
+    await sentToLogin(app.startOver())
+    expect(app.guard.proof()).toHaveLength(2)
+    expect(app.bank.sent).toHaveLength(1)
+  })
+
+  test("a colleague's Start over empties the proof page and the ledger and switches Sentry on", async () => {
+    const app = await load()
+    expect(await app.logInColleague({ email: "ana@company.test", password: PASSWORD })).toBeNull()
+    await app.paySeeded()
+    await app.setSentry(form({ on: "0" }))
+    await app.submitAttack(form({ supplier_name: NORDIC, iban: ATTACK_IBAN }))
+    expect(app.lastAction.get()).toMatchObject({ panel: "attack" })
+
+    await app.startOver()
+
+    expect(app.guard.proof()).toEqual([])
+    expect(app.bank.sent).toEqual([])
+    expect(app.guard.sentryIsOn()).toBe(true)
+    expect(app.lastAction.get()).toBeUndefined()
+    await app.paySeeded()
+    expect(app.guard.proof()[0]).toMatchObject({ id: 1, outcome: "pay" })
   })
 })

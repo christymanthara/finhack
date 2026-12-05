@@ -283,6 +283,21 @@ describe("release and refuse", () => {
   })
 })
 
+describe("reset", () => {
+  test("clears the proof page and the scoreboard and switches Sentry on", async () => {
+    const { sentry } = makeSentry()
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    sentry.setSentry(false, COLLEAGUE)
+    sentry.reset()
+    expect(sentry.proof()).toEqual([])
+    expect(sentry.scoreboard()).toEqual({ legitInvoicesPassed: 0, attacksBlocked: 0 })
+    expect(sentry.sentryIsOn()).toBe(true)
+    await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
+    expect(sentry.proof()[0].id).toBe(1)
+  })
+})
+
 describe("IBAN checks", () => {
   test("an invalid IBAN moves no money, even when Sentry is off", async () => {
     const { sentry, bank } = makeSentry()

@@ -102,6 +102,7 @@
 .btn:active { transform: translateY(1px); }
 .btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .btn:disabled, .btn[aria-busy="true"] { background: var(--color-paper-3); color: var(--color-muted); box-shadow: none; cursor: progress; }
+.btn:disabled { cursor: not-allowed; }
 .btn--ghost { background: color-mix(in oklab, var(--color-light) 6%, transparent); color: var(--color-ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-light) 14%, transparent); }
 .btn--ghost:hover { background: color-mix(in oklab, var(--color-light) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-light) 22%, transparent); }
 .btn--sm { min-height: 44px; padding: 0 var(--space-md); }
@@ -127,21 +128,90 @@
 .hero-orbs[data-ready="true"] { opacity: 1; }
 .hero-orbs canvas { display: block; width: 100%; height: 100%; }
 @media (prefers-reduced-motion: reduce) { .hero-orbs { transition: none; } }
-/* scroll motion: the hero eases away, sections rise in as they enter. CSS
-   scroll-driven, visible by default where unsupported or with reduced motion */
-@keyframes reveal { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: none; } }
-@keyframes reveal-side { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
-@keyframes reveal-scale { from { opacity: 0; transform: translateY(40px) scale(0.94); } to { opacity: 1; transform: none; } }
+/* scroll motion: .reveal, .reveal-side, .reveal-scale and .guide-step rise in
+   the first time they enter the screen (ScrollReveal, Web Animations API);
+   the hero eases away on the scroll timeline where it is supported */
 @keyframes hero-away { to { opacity: 0; transform: translateY(-80px); } }
 @keyframes card-away { to { opacity: 0.2; transform: translateY(-160px) scale(0.96); } }
 @keyframes grow-rule { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% cover 28%; }
-    .reveal-side { animation: reveal-side linear both; animation-timeline: view(); animation-range: entry 0% cover 30%; }
-    .reveal-scale { animation: reveal-scale linear both; animation-timeline: view(); animation-range: entry 0% cover 35%; }
     .rule-grow { transform-origin: left; animation: grow-rule linear both; animation-timeline: view(); animation-range: entry 0% cover 30%; }
     .hero-away { animation: hero-away linear both; animation-timeline: scroll(root); animation-range: 0 70vh; }
     .card-away { animation: card-away linear both; animation-timeline: scroll(root); animation-range: 0 90vh; }
+  }
+}
+/* the demo screen (/demo, #22): status bar, panels, outcomes, holds */
+.demo--off { box-shadow: inset 0 0 0 3px color-mix(in oklab, var(--color-accent-2) 70%, transparent); }
+.switch-bar { padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
+.switch-bar--off { border-color: color-mix(in oklab, var(--color-accent-2) 60%, transparent); background: color-mix(in oklab, var(--color-accent-2) 8%, var(--color-paper-2)); }
+.status-pill { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 36px; padding: 0 var(--space-md); border-radius: var(--radius-pill); font-weight: 600; white-space: nowrap; }
+.status-pill__dot { width: 10px; height: 10px; border-radius: var(--radius-pill); background: currentColor; }
+.status-pill--on { color: var(--color-accent-ink); background: var(--color-accent); }
+.status-pill--off { color: var(--color-accent-ink); background: var(--color-accent-2); }
+.status-pill--off .status-pill__dot { animation: breathe 2.4s var(--ease-in-out) infinite; }
+.panel .field { background: var(--color-paper); border-color: var(--color-muted); }
+.panel { padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
+@media (min-width: 640px) { .panel { padding: var(--space-xl, 32px); } }
+.panel--attack { border-color: color-mix(in oklab, var(--color-accent-2) 35%, var(--color-rule)); }
+.tag { display: inline-flex; align-items: center; min-height: 26px; padding: 0 var(--space-sm); border: 1px solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-ink-2); font-size: var(--text-sm); white-space: nowrap; }
+.tag--open { border-color: color-mix(in oklab, var(--color-accent-2) 45%, transparent); color: var(--color-accent-2); }
+.tag--stop { border-color: color-mix(in oklab, var(--color-error) 50%, transparent); color: var(--color-error); }
+/* the line under a demo button saying what it just did */
+.action-result { padding: var(--space-md); border-radius: var(--radius-inner); background: color-mix(in oklab, var(--color-paper-3) 60%, transparent); }
+/* money that left for an IBAN outside supplier memory */
+.loss { padding: var(--space-lg); border: 1px solid color-mix(in oklab, var(--color-error) 45%, var(--color-rule)); border-left-width: 4px; border-left-color: var(--color-error); border-radius: var(--radius-card); background: color-mix(in oklab, var(--color-error) 7%, var(--color-paper-2)); }
+/* the English file picker: the hidden native input still shows focus */
+.file-pick:has(input:focus-visible) label { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.field--file { padding: var(--space-sm) var(--space-md); min-height: 48px; color: var(--color-ink-2); }
+.field--file::file-selector-button { margin-right: var(--space-md); padding: var(--space-xs) var(--space-md); border: 0; border-radius: var(--radius-pill); background: var(--color-paper-3); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); cursor: pointer; }
+.field--fixed { border-style: dashed; color: var(--color-accent-2); }
+.outcome { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 30px; padding: 0 var(--space-md); border-radius: var(--radius-pill); font-weight: 600; white-space: nowrap; }
+.outcome--done { background: var(--color-accent); color: var(--color-accent-ink); }
+.outcome--open { background: var(--color-accent-2); color: var(--color-accent-ink); }
+.outcome--stop { background: color-mix(in oklab, var(--color-error) 18%, transparent); color: var(--color-error); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-error) 50%, transparent); }
+.outcome--quiet { background: var(--color-paper-3); color: var(--color-ink-2); }
+.iban-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--space-sm); align-items: baseline; }
+.reason { position: relative; padding-left: var(--space-lg); }
+.reason::before { content: ""; position: absolute; left: 4px; top: 0.7em; width: 8px; height: 1px; background: var(--color-muted); }
+.hold-card { padding: var(--space-lg); border: 1px solid color-mix(in oklab, var(--color-accent-2) 45%, var(--color-rule)); border-left-width: 4px; border-left-color: var(--color-accent-2); border-radius: var(--radius-card); background: var(--color-paper-2); }
+@media (prefers-reduced-motion: reduce) { .status-pill--off .status-pill__dot { animation: none; } }
+/* demo motion: counters roll, new holds and rows arrive, the switch bar eases between states */
+.guide-step { background: var(--color-paper); transition: background-color 400ms var(--ease-out); }
+.guide-step a { text-decoration: none; color: inherit; }
+.guide-step a:hover { background: var(--color-paper-2); }
+.guide-step__mark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-pill); border: 1px solid var(--color-rule); color: var(--color-muted); font-size: var(--text-sm); transition: background-color 400ms var(--ease-out), color 400ms var(--ease-out), border-color 400ms var(--ease-out); }
+.guide-step--now { background: color-mix(in oklab, var(--color-accent) 9%, var(--color-paper)); }
+.guide-step--now .guide-step__mark { border-color: var(--color-accent); color: var(--color-accent); }
+.guide-step--done .guide-step__mark { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
+.switch-bar { transition: background-color 500ms var(--ease-out), border-color 500ms var(--ease-out); }
+.demo { transition: box-shadow 500ms var(--ease-out); }
+/* on /demo the landing's spheres sit behind the whole page; panels are frosted over them */
+.hero-orbs--backdrop { position: fixed; inset: 0; height: 100lvh; pointer-events: none; }
+.hero-orbs--backdrop[data-ready="true"] { opacity: 0.45; }
+@media (min-width: 1024px) { .hero-orbs--backdrop[data-ready="true"] { opacity: 0.6; } }
+.demo :is(h1, h2, p, dt, dd) { text-shadow: 0 0 18px var(--color-paper), 0 0 6px var(--color-paper); }
+.demo :is(.panel, .switch-bar, .hold-card, .guide-step) { -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
+.demo .panel, .demo .hold-card { background: color-mix(in oklab, var(--color-paper-2) 80%, transparent); }
+.demo .switch-bar:not(.switch-bar--off) { background: color-mix(in oklab, var(--color-paper-2) 80%, transparent); }
+.demo .guide-step:not(.guide-step--now) { background: color-mix(in oklab, var(--color-paper) 78%, transparent); }
+@keyframes tick { from { opacity: 0; transform: translateY(60%); } to { opacity: 1; transform: none; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes glow-out { from { box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent-2) 45%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
+@keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .tick { animation: tick 520ms var(--ease-out) both; }
+  .enter { animation: arrive 560ms var(--ease-out) both; }
+  .hold-card.enter { animation: arrive 560ms var(--ease-out) both, glow-out 1600ms var(--ease-out) 200ms both; }
+  .guide-step--done .guide-step__mark svg { animation: pop 420ms var(--ease-out) both; }
+  .guide-done { animation: arrive 560ms var(--ease-out) both; }
+}
+@media (prefers-reduced-motion: reduce) { .guide-step, .guide-step__mark, .switch-bar, .demo { transition: none; } }
+[id] { scroll-margin-top: 96px; }
+/* demo scroll motion: the intro eases up and away as the page scrolls */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .demo-intro { animation: hero-away linear both; animation-timeline: scroll(root); animation-range: 0 60vh; }
   }
 }
