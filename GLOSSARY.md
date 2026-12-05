@@ -89,7 +89,7 @@ A supplier bank-change scam that names a supplier exactly and gives a new IBAN. 
 _Avoid_: block
 
 **Invalid IBAN**:
-An IBAN that fails its check digits. It never reaches the guard, moves no money, and is recorded on the proof page.
+An IBAN that fails its check digits, or that is not an account at any bank in Open Bank Project. It never reaches the guard, moves no money, and is recorded on the proof page with its reason.
 _Avoid_: block, hold, pay
 
 **Proof page**:
