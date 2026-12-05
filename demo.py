@@ -7,12 +7,24 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
-from obp import ATTACKER_IBAN, NORDIC_PAPER_IBAN
+import os
+import tempfile
+from email.parser import BytesParser
+from email.policy import default as email_policy
+from pathlib import Path
+
+import obp_iban
+from ai_buyer import AiBuyer
+from invoice_reader import InvoiceRead
+from iban_rules import iban_format_table_json
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
 
 NORDIC = "Nordic Paper"
-NORDIC_IBAN = NORDIC_PAPER_IBAN
-ATTACK_HINT = ATTACKER_IBAN
+NORDIC_IBAN = "IT60X0542811101000000123456"
+# The attacker's IBAN must be a real Open Bank Project account, or the request is
+# rejected as invalid before it reaches the guard (see "Invalid IBAN" in GLOSSARY.md).
+# Replace this with the sandbox attacker account from issue #1 (or set ATTACKER_IBAN).
+ATTACK_HINT = os.environ.get("ATTACKER_IBAN", "DE89370400440532013000")
 AMOUNT = 1000
 CALLBACK = "+39 02 1234 567"
 
@@ -37,7 +49,11 @@ GUARD = Sentry(
         ),
     ),
     scam_ibans=("GB82WEST12345698765432",),
+    iban_directory=obp_iban.from_env(),
 )
+
+BUYER = AiBuyer(GUARD.submit)
+LAST_INVOICE = None  # what the last uploaded invoice was read as, shown on the page
 
 
 def hold_is_open(line):
@@ -57,6 +73,7 @@ def hold_is_open(line):
 
 def page():
     board = GUARD.scoreboard()
+    invoice_box = _invoice_box()
     label = "Sentry on" if GUARD.sentry_is_on() else "Sentry off"
     switch = "Turn Sentry off" if GUARD.sentry_is_on() else "Turn Sentry on"
     switch_value = "0" if GUARD.sentry_is_on() else "1"
@@ -133,16 +150,26 @@ def page():
     </section>
     <section>
       <h2>Attack</h2>
-      <p>Unknown sender. The name must match exactly. Example IBAN: {escape(ATTACK_HINT)}</p>
+      <p>Unknown sender. The name must match exactly. The attacker's account is fixed so the payment only goes between the two intended parties.</p>
       <form method="post" action="/attack">
         <label for="supplier">Supplier name</label>
         <input id="supplier" name="supplier_name" value="{escape(NORDIC)}">
         <label for="iban">IBAN</label>
-        <input id="iban" name="iban" placeholder="{escape(ATTACK_HINT)}">
-        <p><button type="submit">Submit attack</button></p>
+        <input id="iban" name="iban" value="{escape(ATTACK_HINT)}" readonly autocomplete="off">
+        <p id="iban-message" class="sub"></p>
+        <p><button id="attack-submit" type="submit">Submit attack</button></p>
       </form>
     </section>
   </div>
+  <section>
+    <h2>Upload invoice</h2>
+    <p>The AI buyer reads a PDF or photo. The name and IBAN go to the guard. The amount is shown only: the guard pays the amount in supplier memory.</p>
+    <form method="post" action="/invoice" enctype="multipart/form-data">
+      <input type="file" name="invoice" accept=".pdf,.png,.jpg,.jpeg" required>
+      <p><button type="submit">Upload invoice</button></p>
+    </form>
+    {invoice_box}
+  </section>
   <section>
     <h2>On hold</h2>
     {holds}
@@ -156,8 +183,67 @@ def page():
     <ul>{ledger}</ul>
   </section>
 </main>
+<script>
+const IBAN_FORMATS = {iban_format_table_json()};
+function ibanProblem(raw) {{
+  const iban = raw.replace(/\\s+/g, "").toUpperCase();
+  if (!iban) return "Enter an IBAN.";
+  if (!/^[A-Z]{{2}}\\d{{2}}[A-Z0-9]+$/.test(iban)) return "An IBAN starts with 2 letters and 2 digits, then letters and digits only.";
+  const format = IBAN_FORMATS[iban.slice(0, 2)];
+  if (!format) return "Unknown country code " + iban.slice(0, 2) + ".";
+  if (iban.length !== format.length) return iban.slice(0, 2) + " IBANs have " + format.length + " characters, this has " + iban.length + ".";
+  if (!new RegExp(format.bban).test(iban.slice(4))) return "The account part does not follow the " + iban.slice(0, 2) + " format.";
+  let remainder = 0;
+  for (const ch of iban.slice(4) + iban.slice(0, 4)) {{
+    const digits = /[A-Z]/.test(ch) ? String(ch.charCodeAt(0) - 55) : ch;
+    for (const d of digits) remainder = (remainder * 10 + Number(d)) % 97;
+  }}
+  return remainder === 1 ? "" : "The check digits do not match: this IBAN has a typo.";
+}}
+const ibanInput = document.getElementById("iban");
+const ibanMessage = document.getElementById("iban-message");
+const attackSubmit = document.getElementById("attack-submit");
+function checkIban() {{
+  const problem = ibanProblem(ibanInput.value);
+  ibanMessage.textContent = ibanInput.value ? (problem || "Format looks right.") : "";
+  attackSubmit.disabled = Boolean(problem);
+}}
+ibanInput.addEventListener("input", checkIban);
+checkIban();
+</script>
 </body>
 </html>"""
+
+
+def _invoice_box():
+    if LAST_INVOICE is None:
+        return ""
+    filename, invoice, outcome = LAST_INVOICE
+    if not invoice.ok:
+        return (
+            f"<div class='line'><strong>{escape(filename)}</strong>"
+            f"<div>{escape(invoice.error)}</div></div>"
+        )
+    return (
+        f"<div class='line'><strong>{escape(filename)}</strong>"
+        f"<div>Supplier: {escape(invoice.supplier_name)}</div>"
+        f"<div>Amount on invoice: €{invoice.amount:g} (display only)</div>"
+        f"<div>IBAN: {escape(invoice.iban)}</div>"
+        f"<div>Guard says: <span class='outcome'>{escape(outcome)}</span></div></div>"
+    )
+
+
+def _read_upload(content_type, body):
+    """(filename, bytes) of the 'invoice' part of a multipart form, or None."""
+    message = BytesParser(policy=email_policy).parsebytes(
+        b"Content-Type: " + content_type.encode() + b"\r\n\r\n" + body
+    )
+    if not message.is_multipart():
+        return None
+    for part in message.iter_parts():
+        if part.get_param("name", header="content-disposition") == "invoice":
+            return part.get_filename() or "invoice", part.get_payload(decode=True) or b""
+    return None
 
 
 def _proof_row(line):
@@ -208,8 +294,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
-        fields = parse_qs(self.rfile.read(length).decode())
+        raw = self.rfile.read(length)
+        if self.path == "/invoice":
+            self._invoice(raw)
+            return
+        fields = parse_qs(raw.decode())
         self._act(self.path, fields)
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.end_headers()
+
+    def _invoice(self, raw):
+        global LAST_INVOICE
+        upload = _read_upload(self.headers.get("Content-Type", ""), raw)
+        if upload is None or not upload[1]:
+            LAST_INVOICE = ("(no file)", InvoiceRead(ok=False, error="could not read invoice: no file"), "")
+        else:
+            filename, data = upload
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / ("upload" + Path(filename).suffix.lower())
+                path.write_bytes(data)
+                before = len(GUARD.proof())
+                invoice = BUYER.pay_invoice(path)
+            proof = GUARD.proof()
+            outcome = proof[-1].outcome if invoice.ok and len(proof) > before else ""
+            LAST_INVOICE = (Path(filename).name, invoice, outcome)
         self.send_response(303)
         self.send_header("Location", "/")
         self.end_headers()
@@ -246,8 +355,9 @@ def _colleague_act(fields, action):
 
 
 def main():
-    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
-    print("Sentry demo at http://127.0.0.1:8765")
+    port = int(os.environ.get("DEMO_PORT", "8765"))
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"Sentry demo at http://127.0.0.1:{port}")
     server.serve_forever()
 
 

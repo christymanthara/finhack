@@ -1,9 +1,18 @@
 from dataclasses import dataclass
 
+try:
+    from schwifty import IBAN as _SchwiftyIBAN
+    from schwifty.exceptions import SchwiftyException as _SchwiftyException
+except ImportError:  # schwifty is optional; our own check below is the fallback
+    _SchwiftyIBAN = None
+    _SchwiftyException = Exception
+
 
 AI_BUYER = "ai_buyer"
 COLLEAGUE = "colleague"
 UNKNOWN = "unknown"
+
+UNVERIFIED_REASON = "Could not check this IBAN with Open Bank Project"
 
 
 @dataclass(frozen=True)
@@ -38,6 +47,24 @@ def _compact_iban(iban):
 
 
 def _iban_is_valid(iban):
+    if _SchwiftyIBAN is not None:
+        try:
+            _SchwiftyIBAN(iban)
+        except _SchwiftyException:
+            return False
+        return True
+    return _own_iban_is_valid(iban)
+
+
+def iban_country(iban):
+    """Two-letter country code of an IBAN, or None if it cannot be read."""
+    compact = _compact_iban(iban)
+    if len(compact) >= 2 and compact[:2].isalpha():
+        return compact[:2]
+    return None
+
+
+def _own_iban_is_valid(iban):
     compact = _compact_iban(iban)
     if not 15 <= len(compact) <= 34:
         return False
@@ -56,8 +83,9 @@ def _iban_is_valid(iban):
 
 
 class Sentry:
-    def __init__(self, bank, suppliers, scam_ibans):
+    def __init__(self, bank, suppliers, scam_ibans, iban_directory=None):
         self._bank = bank
+        self._iban_directory = iban_directory
         self._suppliers = {supplier.name: supplier for supplier in suppliers}
         self._scam_ibans = {_compact_iban(iban) for iban in scam_ibans}
         self._on = True
@@ -87,6 +115,21 @@ class Sentry:
                 reasons=("IBAN failed its check digits",),
             )
             return
+        directory_answer = (
+            None if self._iban_directory is None else self._iban_directory.exists(iban)
+        )
+        unverified = self._iban_directory is not None and directory_answer is None
+        if directory_answer is False:
+            self._record(
+                sender=sender,
+                supplier_name=supplier_name,
+                iban_in_memory=None if supplier is None else supplier.iban,
+                iban_on_request=iban,
+                amount=None if supplier is None else supplier.amount,
+                outcome="invalid",
+                reasons=("IBAN is not an account at any bank in Open Bank Project",),
+            )
+            return
         if not self._on:
             self._submit_while_off(sender, supplier_name, iban, supplier)
             return
@@ -106,6 +149,8 @@ class Sentry:
             reasons = ["Supplier is not in memory"]
             if sender == UNKNOWN:
                 reasons.append("Sender is unknown")
+            if unverified:
+                reasons.append(UNVERIFIED_REASON)
             self._record(
                 sender=sender,
                 supplier_name=supplier_name,
@@ -120,8 +165,15 @@ class Sentry:
         reasons = []
         if compact_iban != _compact_iban(supplier.iban):
             reasons.append("IBAN differs from supplier memory")
+            if iban_country(iban) != iban_country(supplier.iban):
+                reasons.append(
+                    f"IBAN country {iban_country(iban)} differs from "
+                    f"supplier memory country {iban_country(supplier.iban)}"
+                )
         if sender == UNKNOWN:
             reasons.append("Sender is unknown")
+        if unverified:
+            reasons.append(UNVERIFIED_REASON)
         if reasons:
             self._record(
                 sender=sender,
