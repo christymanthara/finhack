@@ -61,6 +61,8 @@ npm test
 
 See `web/README.md` for its settings. It needs Node.js 22 or later.
 
+To turn Sentry on or off, or to release or refuse a hold, log in as a colleague at `/login`. The colleague password is printed in that terminal on the first page load, or set it with `COLLEAGUE_PASSWORD` (`docs/colleague-login.md`).
+
 ## Seed data
 
 Supplier memory and the scam list load from `seed.json` when the demo starts (`seed.py`): per supplier a name, one IBAN, one amount and the callback number from the original contract, plus the scam IBANs and the `attacker_iban`. Memory changes only through a release, never by a payment sent while Sentry is off. Nordic Paper's IBAN and `attacker_iban` are still placeholders: replace them with the real OBP sandbox accounts from issue #1, Nordic Paper's `DE79000000000000000002` and the attacker's `DE52000000000000000003` (`docs/obp-sandbox.md`). Keep `attacker_iban` off `scam_ibans` (the attack is a hold); the one scam-list IBAN demos a block.
