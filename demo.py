@@ -13,20 +13,22 @@ from email.parser import BytesParser
 from email.policy import default as email_policy
 from pathlib import Path
 
+import obp_bank
 import obp_iban
 from ai_buyer import AiBuyer
 from invoice_reader import InvoiceRead
 from iban_rules import iban_format_table_json
-from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
+from seed import load_seed
+from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry
 
+SEED = load_seed()
 NORDIC = "Nordic Paper"
-NORDIC_IBAN = "IT60X0542811101000000123456"
+NORDIC_IBAN = next(supplier.iban for supplier in SEED.suppliers if supplier.name == NORDIC)
 # The attacker's IBAN must be a real Open Bank Project account, or the request is
 # rejected as invalid before it reaches the guard (see "Invalid IBAN" in GLOSSARY.md).
-# Replace this with the sandbox attacker account from issue #1 (or set ATTACKER_IBAN).
-ATTACK_HINT = os.environ.get("ATTACKER_IBAN", "DE89370400440532013000")
-AMOUNT = 1000
-CALLBACK = "+39 02 1234 567"
+# Set attacker_iban in seed.json (or ATTACKER_IBAN) to the sandbox account from issue #1.
+ATTACK_HINT = os.environ.get("ATTACKER_IBAN") or SEED.attacker_iban
+CALLBACK = next(supplier.callback_number for supplier in SEED.suppliers if supplier.name == NORDIC)
 
 
 class Ledger:
@@ -37,18 +39,14 @@ class Ledger:
         self.sent.append((iban, amount))
 
 
-BANK = Ledger()
+# Real OBP when OBP_BANK_ID, OBP_ACCOUNT_ID and OBP_DIRECT_LOGIN_TOKEN are set (issue #2),
+# otherwise the fake ledger so the demo still runs offline.
+BANK = obp_bank.from_env() or Ledger()
+LAST_ERROR = None  # set when the bank refuses a payment, shown on the page
 GUARD = Sentry(
     BANK,
-    suppliers=(
-        Supplier(
-            name=NORDIC,
-            iban=NORDIC_IBAN,
-            amount=AMOUNT,
-            callback_number=CALLBACK,
-        ),
-    ),
-    scam_ibans=("GB82WEST12345698765432",),
+    suppliers=SEED.suppliers,
+    scam_ibans=SEED.scam_ibans,
     iban_directory=obp_iban.from_env(),
 )
 
@@ -77,11 +75,21 @@ def page():
     label = "Sentry on" if GUARD.sentry_is_on() else "Sentry off"
     switch = "Turn Sentry off" if GUARD.sentry_is_on() else "Turn Sentry on"
     switch_value = "0" if GUARD.sentry_is_on() else "1"
-    memory = GUARD.supplier(NORDIC)
+    memory_rows = "\n".join(
+        f"<div class='line'><strong>{escape(s.name)}</strong> · €{s.amount}"
+        f"<div>{escape(s.iban)}</div><div>Callback {escape(s.callback_number)}</div></div>"
+        for s in GUARD.suppliers()
+    )
     proof_rows = "\n".join(_proof_row(line) for line in GUARD.proof())
     proof_rows = proof_rows or "<p class='empty'>No payments yet.</p>"
     holds = "\n".join(_hold_card(line) for line in GUARD.proof() if hold_is_open(line))
     holds = holds or "<p class='empty'>Nothing on hold.</p>"
+    error_box = f"<section><strong>Bank error</strong><div>{escape(LAST_ERROR)}</div></section>" if LAST_ERROR else ""
+    balance_box = ""
+    if hasattr(BANK, "balance"):
+        balance = BANK.balance()
+        if balance:
+            balance_box = f"<div class='sub'>OBP company account balance: {balance[1]:,.2f} {escape(balance[0])}</div>"
     if BANK.sent:
         ledger = "\n".join(
             f"<li>€{amount} to {escape(iban)}</li>" for iban, amount in BANK.sent
@@ -123,7 +131,7 @@ def page():
 <body>
 <main>
   <h1>Sentry</h1>
-  <p class="sub">Nordic Paper is in supplier memory. Only a colleague can turn the guard off.</p>
+  <p class="sub">Supplier memory is loaded from seed.json. Only a colleague can turn the guard off.</p>
   <div class="board">
     <div><strong>{board.legit_invoices_passed}</strong><span>Legit invoices passed</span></div>
     <div><strong>{board.attacks_blocked}</strong><span>Attacks blocked</span></div>
@@ -137,10 +145,7 @@ def page():
   </section>
   <section>
     <h2>Supplier memory</h2>
-    <div>{escape(memory.name)}</div>
-    <div>{escape(memory.iban)}</div>
-    <div>€{memory.amount}</div>
-    <div>Callback {escape(memory.callback_number)}</div>
+    {memory_rows}
   </section>
   <div class="row">
     <section>
@@ -165,7 +170,7 @@ def page():
     <h2>Upload invoice</h2>
     <p>The AI buyer reads a PDF or photo. The name and IBAN go to the guard. The amount is shown only: the guard pays the amount in supplier memory.</p>
     <form method="post" action="/invoice" enctype="multipart/form-data">
-      <input type="file" name="invoice" accept=".pdf,.png,.jpg,.jpeg" required>
+      <input type="file" name="invoice" accept=".pdf,.png,.jpg,.jpeg,.xml" required>
       <p><button type="submit">Upload invoice</button></p>
     </form>
     {invoice_box}
@@ -178,8 +183,10 @@ def page():
     <h2>Proof page</h2>
     {proof_rows}
   </section>
+  {error_box}
   <section>
     <h2>Money sent</h2>
+    {balance_box}
     <ul>{ledger}</ul>
   </section>
 </main>
@@ -260,6 +267,8 @@ def _proof_row(line):
 
 
 def _hold_card(line):
+    supplier = GUARD.supplier(line.supplier_name)
+    callback = supplier.callback_number if supplier else CALLBACK
     reasons = "".join(f"<li>{escape(reason)}</li>" for reason in line.reasons)
     release = ""
     if line.release_available:
@@ -271,7 +280,7 @@ def _hold_card(line):
       <div>{escape(line.supplier_name)} · {escape(line.sender)}</div>
       <div>Memory {escape(line.iban_in_memory or "—")}</div>
       <div>Request {escape(line.iban_on_request)}</div>
-      <div>Callback {escape(CALLBACK)}</div>
+      <div>Callback {escape(callback)}</div>
       <ul>{reasons}</ul>
       <p>{release}<form method="post" action="/refuse" style="display:inline">
           <input type="hidden" name="id" value="{line.id}">
@@ -299,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
             self._invoice(raw)
             return
         fields = parse_qs(raw.decode())
-        self._act(self.path, fields)
+        _guarded(self._act, self.path, fields)
         self.send_response(303)
         self.send_header("Location", "/")
         self.end_headers()
@@ -315,7 +324,9 @@ class Handler(BaseHTTPRequestHandler):
                 path = Path(folder) / ("upload" + Path(filename).suffix.lower())
                 path.write_bytes(data)
                 before = len(GUARD.proof())
-                invoice = BUYER.pay_invoice(path)
+                invoice = _guarded(BUYER.pay_invoice, path) or InvoiceRead(
+                    ok=False, error="the bank refused the payment"
+                )
             proof = GUARD.proof()
             outcome = proof[-1].outcome if invoice.ok and len(proof) > before else ""
             LAST_INVOICE = (Path(filename).name, invoice, outcome)
@@ -341,6 +352,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         return
+
+
+def _guarded(function, *args):
+    """Run a guard action; show a bank refusal on the page instead of crashing."""
+    global LAST_ERROR
+    try:
+        result = function(*args)
+        LAST_ERROR = None
+        return result
+    except obp_bank.ObpError as error:
+        LAST_ERROR = str(error)
+        return None
 
 
 def _colleague_act(fields, action):
