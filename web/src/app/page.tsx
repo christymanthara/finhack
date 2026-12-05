@@ -9,6 +9,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { IbanField } from "@/components/iban-field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -18,7 +19,8 @@ import {
   setSentry,
   submitAttack,
 } from "@/app/actions"
-import { getState, type Hold, type ProofLine } from "@/lib/guard"
+import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen } from "@/lib/demo"
+import type { ProofLine } from "@/lib/sentry"
 
 const senders: Record<string, string> = {
   ai_buyer: "AI buyer",
@@ -36,26 +38,11 @@ export default function Home() {
 
 async function Demo() {
   await connection()
-  const state = await getState()
-  if (!state) {
-    return (
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 py-10">
-        <h1 className="text-3xl font-semibold tracking-tight">Sentry</h1>
-        <p className="text-muted-foreground">
-          The guard is not running. Start it from the repo root with{" "}
-          <code>python demo.py</code>, then reload this page.
-        </p>
-      </main>
-    )
-  }
-  const board = state.scoreboard
-  const on = state.sentryOn
-  const memory = state.supplier
-  const proof = state.proof
-  const holds = state.holds
-  const attackerIban = state.attackerIban
-  const supplierName = state.supplierName
-  const moneySent = state.moneySent
+  const board = guard.scoreboard()
+  const on = guard.sentryIsOn()
+  const memory = guard.supplier(NORDIC)
+  const proof = guard.proof()
+  const holds = proof.filter(holdIsOpen)
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10">
@@ -147,22 +134,14 @@ async function Demo() {
                 <Input
                   id="supplier"
                   name="supplier_name"
-                  defaultValue={supplierName}
+                  defaultValue={NORDIC}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="iban">IBAN</Label>
-                <Input
-                  id="iban"
-                  name="iban"
-                  defaultValue={attackerIban}
-                  readOnly
-                  className="font-mono"
-                />
-              </div>
-              <Button type="submit" className="self-start">
-                Submit attack
-              </Button>
+              <IbanField
+                defaultValue={ATTACK_IBAN}
+                readOnly
+                submitLabel="Submit attack"
+              />
             </form>
           </CardContent>
         </Card>
@@ -199,11 +178,11 @@ async function Demo() {
           <CardTitle>Money sent</CardTitle>
         </CardHeader>
         <CardContent>
-          {moneySent.length === 0 ? (
+          {bank.sent.length === 0 ? (
             <p className="text-muted-foreground">No money has moved.</p>
           ) : (
             <ul className="flex flex-col gap-1 font-mono text-sm">
-              {moneySent.map((payment, index) => (
+              {bank.sent.map((payment, index) => (
                 <li key={`${payment.iban}-${index}`}>
                   €{payment.amount} to {payment.iban}
                 </li>
@@ -241,8 +220,8 @@ function ProofRow({ line }: { line: ProofLine }) {
   )
 }
 
-function HoldCard({ line }: { line: Hold }) {
-  const callback = line.callbackNumber
+function HoldCard({ line }: { line: ProofLine }) {
+  const callback = guard.supplier(line.supplierName)?.callbackNumber
   return (
     <article className="flex flex-col gap-2 border-t pt-4 first:border-t-0 first:pt-0">
       <p>

@@ -27,3 +27,9 @@ def iban_format_table():
 
 def iban_format_table_json():
     return json.dumps(iban_format_table(), separators=(",", ":"))
+
+
+if __name__ == "__main__":
+    # Regenerate the table the web app uses:
+    #   .venv/bin/python iban_rules.py > web/src/lib/iban-formats.json
+    print(iban_format_table_json())

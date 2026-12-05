@@ -1,17 +1,24 @@
-# Sentry web screen
+# Sentry web app
 
-This Next.js app is only a screen. The guard is `sentry.py` at the repo root; see `docs/adr/0009-web-is-a-screen-for-the-python-guard.md`.
-
-Run both from the repo root:
+This Next.js app holds the guard (`src/lib/sentry.ts`) and the screens. See `docs/adr/0009-the-guard-runs-in-next-js.md`. The Python files at the repo root (`sentry.py`, `demo.py`) are the prototype.
 
 ```bash
-# 1. the guard (JSON API on http://127.0.0.1:8765)
-.venv/bin/python demo.py          # use DEMO_PORT=8770 if 8765 is taken
-
-# 2. the screen (http://localhost:3000)
-cd web
 npm install
-GUARD_API_URL=http://127.0.0.1:8765 npm run dev
+npm run dev        # http://localhost:3000
+npm test           # guard, IBAN and OBP tests
+npm run build
 ```
 
-`GUARD_API_URL` defaults to `http://127.0.0.1:8765`. If the guard is not running, the page says so.
+Settings (all optional):
+
+| Variable | Meaning |
+|---|---|
+| `ATTACKER_IBAN` | The IBAN the attack form is prefilled with. Use a real sandbox account. |
+| `OBP_DIRECT_LOGIN_TOKEN` | Turns on the Open Bank Project check. Without it the check is off. |
+| `OBP_BASE_URL` | Defaults to `https://apisandbox.openbankproject.com`. |
+
+To regenerate the IBAN country table from schwifty (from the repo root):
+
+```bash
+.venv/bin/python iban_rules.py > web/src/lib/iban-formats.json
+```

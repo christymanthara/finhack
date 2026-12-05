@@ -1,0 +1,56 @@
+import { directoryFromEnv } from "@/lib/obp"
+import { Sentry, type ProofLine } from "@/lib/sentry"
+
+export const NORDIC = "Nordic Paper"
+export const NORDIC_IBAN = "IT60X0542811101000000123456"
+// The attacker's IBAN must be a real Open Bank Project account, or the request is
+// rejected as invalid before it reaches the guard (see "Invalid IBAN" in GLOSSARY.md).
+// Replace this with the sandbox attacker account (or set ATTACKER_IBAN).
+export const ATTACK_IBAN = process.env.ATTACKER_IBAN ?? "DE89370400440532013000"
+export const AMOUNT = 1000
+export const CALLBACK = "+39 02 1234 567"
+
+export class Ledger {
+  readonly sent: { iban: string; amount: number }[] = []
+
+  send(iban: string, amount: number) {
+    this.sent.push({ iban, amount })
+  }
+}
+
+const globalDemo = globalThis as unknown as {
+  bank?: Ledger
+  guard?: Sentry
+}
+
+export const bank = globalDemo.bank ?? new Ledger()
+
+export const guard =
+  globalDemo.guard ??
+  new Sentry(
+    bank,
+    [
+      {
+        name: NORDIC,
+        iban: NORDIC_IBAN,
+        amount: AMOUNT,
+        callbackNumber: CALLBACK,
+      },
+    ],
+    ["GB82WEST12345698765432"],
+    directoryFromEnv(),
+  )
+
+globalDemo.bank = bank
+globalDemo.guard = guard
+
+export function holdIsOpen(line: ProofLine) {
+  if (line.outcome !== "hold") return false
+  return !guard.proof().some(
+    (later) =>
+      later.id > line.id &&
+      later.supplierName === line.supplierName &&
+      later.ibanOnRequest === line.ibanOnRequest &&
+      (later.outcome === "release" || later.outcome === "refuse"),
+  )
+}
