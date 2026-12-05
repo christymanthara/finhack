@@ -63,6 +63,8 @@ npm test
 
 See `web/README.md` for its settings. It needs Node.js 22 or later.
 
+To turn Sentry on or off, or to release or refuse a hold, log in as a colleague at `/login`. The colleague password is printed in that terminal on the first page load, or set it with `COLLEAGUE_PASSWORD` (`docs/colleague-login.md`).
+
 ## Seed data
 
 **Stage 2, Laya-Finance (issue #18).** `laya_stage.py` runs only when stage 1 would pay and the request carries a short English `text`. Laya reads only that text, never the IBAN, memory, scam list or sender. It can only add a hold (proof line `stage 2`, release available); a benign label never clears a hold or block, and a model error is a hold. Sentry off never calls Laya. One threshold: the label must be `ordinary` with probability at least 0.7. `pip install laya`; the first call downloads `hravi/laya-finance` (~843 MB) and caches it. The "skip the callback" button on the AI buyer card is the demo line. The Next.js app cannot import the model, so `python laya_server.py` (`LAYA_PORT`, default 8766, 127.0.0.1 only) runs Laya locally and `web/src/lib/laya-client.ts` posts the words to it (`LAYA_URL` to change). If that process is not running, a request with text is held as stage 2 and nothing is paid. The `/demo` button "Pay with a 'skip the callback' message" is the demo line, and `/details` tags the hold "Stage 2".

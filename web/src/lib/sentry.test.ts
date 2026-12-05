@@ -172,6 +172,19 @@ describe("Sentry on and off", () => {
     expect(sentry.proof()[0].outcome).toBe("hold")
   })
 
+  test("only a colleague can turn Sentry on or off", () => {
+    const { sentry } = makeSentry()
+    sentry.setSentry(false, UNKNOWN)
+    expect(sentry.sentryIsOn()).toBe(true)
+    sentry.setSentry(false, COLLEAGUE)
+    expect(sentry.sentryIsOn()).toBe(false)
+    sentry.setSentry(true, AI_BUYER)
+    sentry.setSentry(true, UNKNOWN)
+    expect(sentry.sentryIsOn()).toBe(false)
+    sentry.setSentry(true, COLLEAGUE)
+    expect(sentry.sentryIsOn()).toBe(true)
+  })
+
   test("the Nordic Paper demo ends at one and one", async () => {
     const { sentry, bank } = makeSentry()
     await sentry.submit(AI_BUYER, NORDIC, NORDIC_IBAN)
@@ -224,6 +237,22 @@ describe("release and refuse", () => {
     await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
     await sentry.release(sentry.proof()[0], AI_BUYER)
     expect(bank.sent).toEqual([])
+  })
+
+  test("an unknown sender cannot release a hold", async () => {
+    const { sentry, bank } = makeSentry()
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    await sentry.release(sentry.proof()[0], UNKNOWN)
+    expect(bank.sent).toEqual([])
+    expect(sentry.proof()).toHaveLength(1)
+  })
+
+  test("the AI buyer and unknown cannot refuse a hold", async () => {
+    const { sentry } = makeSentry()
+    await sentry.submit(UNKNOWN, NORDIC, ATTACK_IBAN)
+    sentry.refuse(sentry.proof()[0], AI_BUYER)
+    sentry.refuse(sentry.proof()[0], UNKNOWN)
+    expect(sentry.proof()).toHaveLength(1)
   })
 
   test("refuse sends nothing and keeps the hold", async () => {
