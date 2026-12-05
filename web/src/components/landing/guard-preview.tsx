@@ -88,7 +88,7 @@ export function GuardPreview({
                 <span className="text-ink-2">Call {callback} from the contract first.</span>
               </span>
             </p>
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" className="btn btn--sm flex-1" onClick={() => setDecision("blocked")}>
                 Block payment
               </button>

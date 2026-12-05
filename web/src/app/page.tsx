@@ -29,7 +29,7 @@ function Hero() {
     <section className="relative isolate overflow-hidden">
       <div className="hero-light absolute inset-0 -z-10" aria-hidden />
       <HeroOrbs />
-      <div className="container grid min-h-[calc(100svh-4rem)] items-center gap-12 py-16 lg:max-h-[836px] lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:grid-cols-[minmax(0,1fr)_480px] lg:py-0">
+      <div className="container grid min-h-[calc(100svh-4rem)] grid-cols-[minmax(0,1fr)] items-center gap-12 py-16 lg:max-h-[836px] lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:grid-cols-[minmax(0,1fr)_480px] lg:py-0">
         <div className="hero-away flex flex-col gap-6">
           <h1 className="max-w-[12ch] text-[clamp(2.5rem,4.4vw,4.75rem)] leading-[1.04] text-ink">Let AI pay. Keep humans in control.</h1>
           <p className="lead max-w-[34ch] text-ink-2">
@@ -82,7 +82,7 @@ function Problem() {
   return (
     <section aria-labelledby="why-now" className="border-b border-rule">
       <div className="container py-12">
-        <h2 id="why-now" className="reveal max-w-[24ch] text-3xl">
+        <h2 id="why-now" className="reveal max-w-[24ch]">
           Now AI agents pay invoices on their own.
         </h2>
         <ul className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
@@ -177,7 +177,7 @@ function Proof() {
         <div className="reveal flex flex-col gap-5">
           <h2>Live from the demo.</h2>
           <p className="text-muted">Every decision is logged with its reasons.</p>
-          <Link href="/demo" className="link w-fit">
+          <Link href="/demo#proof" className="link w-fit">
             Open the proof log
           </Link>
         </div>
