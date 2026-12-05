@@ -3,15 +3,22 @@
 import { useState } from "react"
 import { ibanProblem } from "@/lib/iban"
 
-/** The IBAN input and submit button, with a live format check. */
+/**
+ * The IBAN input and submit button, with a live format check. `children` are
+ * fields that sit between the two.
+ */
 export function IbanField({
   defaultValue,
   readOnly,
   submitLabel,
+  pending,
+  children,
 }: {
   defaultValue: string
   readOnly?: boolean
   submitLabel: string
+  pending?: boolean
+  children?: React.ReactNode
 }) {
   const [value, setValue] = useState(defaultValue)
   const problem = ibanProblem(value)
@@ -48,7 +55,13 @@ export function IbanField({
           {value ? (problem ?? "Format looks right.") : ""}
         </p>
       </div>
-      <button type="submit" className="btn self-start" disabled={problem !== null}>
+      {children}
+      <button
+        type="submit"
+        className="btn self-start"
+        disabled={problem !== null || pending}
+        aria-busy={pending || undefined}
+      >
         {submitLabel}
       </button>
     </>

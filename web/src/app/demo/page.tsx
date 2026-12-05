@@ -6,7 +6,7 @@ import { RoomBanks } from "@/components/room-banks"
 import { phoneOrigin } from "@/lib/phone-url"
 import { ColleagueOnly } from "@/components/colleague-only"
 import { FileField } from "@/components/file-field"
-import { IbanField } from "@/components/iban-field"
+import { AttackForm } from "@/components/attack-form"
 import { HeroOrbs } from "@/components/landing/hero-orbs"
 import {
   paySeeded,
@@ -15,7 +15,6 @@ import {
   releaseHold,
   setSentry,
   startOver,
-  submitAttack,
   uploadInvoice,
 } from "@/app/actions"
 import { currentColleague } from "@/lib/colleague-session"
@@ -230,25 +229,7 @@ async function Demo() {
                 fixed test account, so the money cannot go anywhere else.
               </p>
             </div>
-            <form action={submitAttack} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <label htmlFor="supplier" className="text-sm text-ink-2">
-                  Supplier name
-                </label>
-                <input
-                  id="supplier"
-                  name="supplier_name"
-                  defaultValue={NORDIC}
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  className="field"
-                />
-              </div>
-              <IbanField defaultValue={ATTACK_IBAN} readOnly submitLabel="Submit attack" />
-            </form>
-            {last?.panel === "attack" ? <ActionResult line={lastLine} /> : null}
+            <AttackForm supplierName={NORDIC} iban={ATTACK_IBAN} verdicts={attackVerdicts(proof)} />
           </section>
         </div>
 
@@ -440,6 +421,56 @@ function ActionResult({ line }: { line: ProofLine | undefined }) {
         <a href="#proof" className="link w-fit">See the proof page</a>
       )}
     </div>
+  )
+}
+
+// The attack form's answer: the outcome and every reason. Each device holds on to
+// the hash of its own line and picks its verdict out of these.
+function attackVerdicts(proof: ProofLine[]) {
+  return Object.fromEntries(
+    proof
+      .filter((line) => line.sender === "unknown")
+      .map((line) => [line.hash, <AttackVerdict key={line.hash} line={line} />]),
+  )
+}
+
+function verdictText(line: ProofLine) {
+  if (line.outcome === "hold") {
+    return line.releaseAvailable
+      ? "Held before any money moved. A colleague must call the supplier."
+      : "Held before any money moved. A colleague can only refuse it."
+  }
+  if (line.outcome === "sentry_off") {
+    return `Sent ${formatEuro(line.amount)} to the IBAN on the request.`
+  }
+  return "No money moved."
+}
+
+function AttackVerdict({ line }: { line: ProofLine }) {
+  const [href, label] =
+    line.outcome === "hold"
+      ? ["#on-hold", "Open the hold"]
+      : line.outcome === "sentry_off"
+        ? ["#money", "See money sent"]
+        : ["#proof", "See the proof page"]
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <Outcome outcome={line.outcome} />
+        <span className="num text-sm text-muted">#{String(line.id).padStart(3, "0")}</span>
+      </div>
+      <p className="text-ink">{verdictText(line)}</p>
+      <ul className="flex flex-col gap-1.5 text-ink-2">
+        {line.reasons.map((reason) => (
+          <li key={reason} className="reason">
+            {reason}
+          </li>
+        ))}
+      </ul>
+      <a href={href} className="link w-fit">
+        {label}
+      </a>
+    </>
   )
 }
 

@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 import { AI_BUYER, COLLEAGUE, UNKNOWN, type ProofLine } from "@/lib/sentry"
 import { senderAtColleagueDoor } from "@/lib/colleague-session"
+import { readAttack, type AttackReply } from "@/lib/attack-input"
 import {
+  ATTACK_IBAN,
   NORDIC,
   NORDIC_IBAN,
   STAGE2_TEXT,
@@ -73,13 +75,42 @@ export async function setSentry(formData: FormData) {
   if (sender !== COLLEAGUE) redirect("/login")
 }
 
-export async function submitAttack(formData: FormData) {
-  const name = String(formData.get("supplier_name") ?? "").trim()
-  const iban = String(formData.get("iban") ?? "").trim()
+// The attack form is the door whose sender is unknown (ADR 0002). It takes a
+// supplier name and a short message. The IBAN is the one fixed test account
+// whatever the request says, so a hand-made POST cannot send money elsewhere.
+// The reply goes back to the device that posted, so each one sees its own.
+export async function submitAttack(formData: FormData): Promise<AttackReply> {
+  // takes down the result shown under the other buttons
+  lastAction.set({ panel: "attack" })
+  const attack = readAttack(formData)
+  if (!attack.ok) {
+    refresh()
+    return attack
+  }
   const before = guard.proof().length
-  if (name && iban) await guard.submit(UNKNOWN, name, iban)
-  lastAction.set({ panel: "attack", lineId: newLine(before) })
+  try {
+    await guard.submit(UNKNOWN, attack.supplierName, ATTACK_IBAN, attack.message || undefined)
+  } catch {
+    refresh()
+    return {
+      ok: false,
+      field: "form",
+      error: "The bank did not confirm the payment, so it is not recorded as sent.",
+    }
+  }
+  // another request can be recorded while this one waits on Open Bank Project
+  const line = guard
+    .proof()
+    .slice(before)
+    .find((item) => item.sender === UNKNOWN && item.supplierName === attack.supplierName)
   refresh()
+  return { ok: true, line: line?.hash ?? "", message: attack.message }
+}
+
+// The same door in the shape useActionState calls. Handing the form a server
+// action keeps it working on a phone before its JavaScript has loaded.
+export async function submitAttackForm(_previous: AttackReply | null, formData: FormData) {
+  return submitAttack(formData)
 }
 
 export async function releaseHold(formData: FormData) {
