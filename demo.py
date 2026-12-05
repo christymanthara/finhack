@@ -1,13 +1,12 @@
-"""Local Nordic Paper demo.
+"""Local Nordic Paper demo with an optional OBP sandbox adapter."""
 
-The ledger is the bank adapter: send(iban, amount). The tests use the same shape.
-"""
-
+import argparse
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 import os
+import sys
 import tempfile
 from email.parser import BytesParser
 from email.policy import default as email_policy
@@ -16,7 +15,7 @@ from pathlib import Path
 import obp_iban
 from invoice_reader import InvoiceRead, submit_invoice
 from iban_rules import iban_format_table_json
-from obp import ATTACKER_IBAN
+from obp import ATTACKER_IBAN, NORDIC_PAPER_IBAN, ObpBank, ObpError
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
 
 NORDIC = "Nordic Paper"
@@ -34,20 +33,24 @@ class Ledger:
         self.sent.append((iban, amount))
 
 
-BANK = Ledger()
-GUARD = Sentry(
-    BANK,
-    suppliers=(
-        Supplier(
-            name=NORDIC,
-            iban=NORDIC_IBAN,
-            amount=AMOUNT,
-            callback_number=CALLBACK,
+def make_guard(bank, invoice_iban):
+    return Sentry(
+        bank,
+        suppliers=(
+            Supplier(
+                name=NORDIC,
+                iban=invoice_iban,
+                amount=AMOUNT,
+                callback_number=CALLBACK,
+            ),
         ),
-    ),
-    scam_ibans=("GB82WEST12345698765432",),
-    iban_directory=obp_iban.from_env(),
-)
+        scam_ibans=("GB82WEST12345698765432",),
+        iban_directory=obp_iban.from_env(),
+    )
+
+
+BANK = Ledger()
+GUARD = make_guard(BANK, NORDIC_IBAN)
 
 LAST_INVOICE = None  # what the last uploaded invoice was read as, shown on the page
 
@@ -289,13 +292,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
+        if isinstance(BANK, ObpBank):
+            origin = f"http://127.0.0.1:{self.server.server_port}"
+            if self.headers.get("Origin") != origin:
+                self.send_error(403, "Use the local Sentry page to submit this request.")
+                return
         length = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(length)
-        if self.path == "/invoice":
-            self._invoice(raw)
+        try:
+            if self.path == "/invoice":
+                self._invoice(raw)
+                return
+            self._act(self.path, parse_qs(raw.decode()))
+        except ObpError as error:
+            self.send_error(502, str(error).replace("\n", " ").replace("\r", " "))
             return
-        fields = parse_qs(raw.decode())
-        self._act(self.path, fields)
         self.send_response(303)
         self.send_header("Location", "/")
         self.end_headers()
@@ -351,6 +362,17 @@ def _colleague_act(fields, action):
 
 
 def main():
+    global BANK, GUARD, NORDIC_IBAN
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--obp", action="store_true", help="use the live OBP sandbox")
+    if parser.parse_args().obp:
+        try:
+            BANK = ObpBank.from_terminal(NORDIC)
+        except ObpError as error:
+            print(error, file=sys.stderr)
+            return 1
+        NORDIC_IBAN = NORDIC_PAPER_IBAN
+        GUARD = make_guard(BANK, NORDIC_IBAN)
     port = int(os.environ.get("DEMO_PORT", "8765"))
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"Sentry demo at http://127.0.0.1:{port}")
@@ -358,4 +380,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

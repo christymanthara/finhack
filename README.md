@@ -24,14 +24,31 @@ username and password when prompted. Input is hidden and the script only reads
 Live verification succeeded for all three owner logins. Company, Nordic Paper,
 and Attacker each had a balance of EUR 0.00 at the time of the check.
 
-The bank lists `SEPA` among its supported transaction request types. For issue
-#2, the SEPA operation `OBPv4.0.0-createTransactionRequestSepa` is
-listed at `/obp/v5.1.0/banks/sentry-hackathon/accounts/sentry-buyer/{grant_view_id}/transaction-request-types/SEPA/transaction-requests`.
-The source account is the company account. The company owner's `owner` view
-was verified for balance reads. The SEPA operation requires a view with transaction
-request permissions or the applicable `CanCreateAnyTransactionRequest` role.
-[OBP view documentation](https://k3s-portal.openbankproject.com/api-explorer/glossary/View)
+### SEPA sandbox demo
 
-The local demo (`python3 demo.py`, Python 3.10+) uses Nordic Paper's sandbox
-IBAN in supplier memory and shows the simulated attacker's sandbox IBAN in the
-attack form. The demo records sends in its in-memory ledger.
+The Python demo defaults to the in-memory ledger with `python3 demo.py`
+(Python 3.10+). After the sandbox is prepared and a test run is approved, use
+`python3 demo.py --obp` and enter the company account owner's login at the
+hidden prompts. Open the displayed `127.0.0.1` URL. This mode uses Nordic
+Paper's sandbox IBAN in supplier memory and sends approved requests from
+`sentry-buyer` through the `owner` view.
+
+The adapter sends EUR SEPA requests, answers the single dummy sandbox challenge
+when required, and records the completed transaction ID on the proof line.
+After a connection failure, check the company's transaction history before
+retrying a payment. [OBP transaction request documentation](https://k3s-portal.openbankproject.com/api-explorer/glossary/Transaction-Request-Introduction)
+
+Before a live sandbox test, verify the following:
+
+- The company owner can initiate transactions through `owner`.
+- Both recipient IBANs are registered as beneficiaries of `sentry-buyer`. The
+  sandbox counterparty lookup returned an empty list for the company's
+  `owner` view. Link the existing Nordic Paper and simulated attacker
+  accounts to that view before testing. [OBP counterparty and SEPA scenario](https://k3s-portal.openbankproject.com/api-explorer/glossary/Scenario%203%3A%20Create%20counterparty%20and%20make%20payment)
+- The company has funds. The existing EUR `OBP-INCOMING-SETTLEMENT-ACCOUNT`
+  is the proposed source for a sandbox funding entry to `sentry-buyer`.
+  An operator with `CanCreateHistoricalTransactionAtBank` can submit it to
+  `POST /obp/v5.1.0/banks/sentry-hackathon/management/historical/transactions`.
+  Confirm the funding amount first. The two demo sends use EUR 1,000 each,
+  so the buyer needs EUR 2,000 plus any sandbox charges to run both.
+  [OBP sandbox funding example](https://github.com/OpenBankProject/do-data-import#create-the-balance)
