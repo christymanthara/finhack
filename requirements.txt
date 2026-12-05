@@ -8,3 +8,4 @@ pillow
 reportlab
 a38
 cryptography
+laya

@@ -39,6 +39,8 @@ export type ProofLine = {
   outcome: string
   reasons: string[]
   releaseAvailable: boolean
+  /** 2 when the Laya-Finance wording check made this hold (#18). */
+  stage: 1 | 2
   transactionId: string | null
   previousHash: string
   hash: string
@@ -50,6 +52,14 @@ export type Bank = {
     iban: string,
     amount: number,
   ): void | string | Promise<void | string | undefined>
+}
+
+export const STAGE2_ERROR_REASON =
+  "Stage 2 (Laya-Finance) could not read the wording, so nothing is paid"
+
+/** Stage 2: reads only the words. Runs in the Python Laya process (laya_server.py). */
+export type Stage2 = {
+  check(text: string): Promise<{ hold: boolean; reason: string }>
 }
 
 type ProofBody = Omit<ProofLine, "hash">
@@ -66,6 +76,7 @@ function lineHash(line: ProofBody) {
     outcome: line.outcome,
     reasons: line.reasons,
     releaseAvailable: line.releaseAvailable,
+    stage: line.stage,
     transactionId: line.transactionId,
     recordedAt: line.recordedAt,
   })
@@ -91,13 +102,16 @@ export class Sentry {
   private readonly lines: ProofLine[] = []
   private readonly closedHolds = new Set<number>()
   private readonly ibanDirectory?: IbanDirectory
+  private readonly stage2?: Stage2
 
   constructor(
     bank: Bank,
     suppliers: readonly Supplier[],
     scamIbans: readonly string[],
     ibanDirectory?: IbanDirectory,
+    stage2?: Stage2,
   ) {
+    this.stage2 = stage2
     this.bank = bank
     this.ibanDirectory = ibanDirectory
     this.suppliers = new Map(suppliers.map((supplier) => [supplier.name, supplier]))
@@ -124,7 +138,7 @@ export class Sentry {
     return [...this.scamIbans]
   }
 
-  async submit(sender: string, supplierName: string, iban: string) {
+  async submit(sender: string, supplierName: string, iban: string, text?: string) {
     const supplier = this.suppliers.get(supplierName)
     if (!ibanIsValid(iban)) {
       this.record({
@@ -213,6 +227,23 @@ export class Sentry {
       })
       return
     }
+    if (this.stage2 && text) {
+      const holdReason = await this.stage2Hold(text)
+      if (holdReason) {
+        this.record({
+          sender,
+          supplierName,
+          ibanInMemory: supplier.iban,
+          ibanOnRequest: iban,
+          amount: supplier.amount,
+          outcome: "hold",
+          reasons: [holdReason],
+          releaseAvailable: true,
+          stage: 2,
+        })
+        return
+      }
+    }
     const senderReason =
       sender === COLLEAGUE ? "Sender is a colleague" : "Sender is the AI buyer"
     const transactionId = await this.paymentId(compact, supplier.amount)
@@ -292,6 +323,16 @@ export class Sentry {
     }
   }
 
+  /** The stage-2 hold reason, or null when the wording may be paid. */
+  private async stage2Hold(text: string) {
+    try {
+      const result = await this.stage2!.check(text)
+      return result.hold ? result.reason : null
+    } catch {
+      return STAGE2_ERROR_REASON
+    }
+  }
+
   private async submitWhileOff(
     sender: string,
     supplierName: string,
@@ -331,15 +372,17 @@ export class Sentry {
   private record(
     fields: Omit<
       ProofLine,
-      "id" | "hash" | "previousHash" | "releaseAvailable" | "transactionId" | "recordedAt"
+      "id" | "hash" | "previousHash" | "releaseAvailable" | "transactionId" | "recordedAt" | "stage"
     > & {
       releaseAvailable?: boolean
+      stage?: 1 | 2
       transactionId?: string | null
     },
   ) {
     const previousHash = this.lines.at(-1)?.hash ?? GENESIS
     const body: ProofBody = {
       releaseAvailable: false,
+      stage: 1,
       transactionId: null,
       ...fields,
       id: this.lines.length + 1,
