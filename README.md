@@ -33,3 +33,7 @@ Flow: invoice file -> AI buyer (`ai_buyer.py`) -> `Sentry.submit` -> `obp_bank.p
 ## Italian e-invoices (bonus)
 
 `invoice_reader.py` also reads a FatturaPA XML file into the same three fields, using [python-a38](https://github.com/Truelite/python-a38) (Apache-2.0). It installed and read the synthetic sample `samples/invoices/nordic_paper_fattura.xml` on the first try, so it was kept. It reads the `.xml` file only, not signed `.p7m` files.
+
+## Seed data
+
+Supplier memory and the scam list load from `seed.json` when the demo starts (`seed.py`): per supplier a name, one IBAN, one amount and the callback number from the original contract, plus the scam IBANs and the `attacker_iban`. Memory changes only through a release, never by a payment sent while Sentry is off. Nordic Paper's IBAN and `attacker_iban` are still placeholders: replace them with the real OBP sandbox accounts from issue #1. Keep `attacker_iban` off `scam_ibans` (the attack is a hold); the one scam-list IBAN demos a block.
