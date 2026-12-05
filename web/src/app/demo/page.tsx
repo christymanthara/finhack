@@ -1,17 +1,6 @@
 import { Suspense } from "react"
 import { connection } from "next/server"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { IbanField } from "@/components/iban-field"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import {
   paySeeded,
   refuseHold,
@@ -21,17 +10,31 @@ import {
   uploadInvoice,
 } from "@/app/actions"
 import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen, lastInvoice } from "@/lib/demo"
+import { formatEuro, groupIban } from "@/lib/format"
 import type { ProofLine } from "@/lib/sentry"
 
 const senders: Record<string, string> = {
   ai_buyer: "AI buyer",
   colleague: "Colleague",
-  unknown: "Unknown",
+  unknown: "Unknown sender",
+}
+
+// One word per outcome, and the signal it takes: periwinkle is done,
+// apricot is waiting, error is stopped.
+const outcomes: Record<string, { label: string; tone: "done" | "open" | "stop" | "quiet" }> = {
+  pay: { label: "Paid", tone: "done" },
+  release: { label: "Released", tone: "done" },
+  hold: { label: "Held", tone: "open" },
+  block: { label: "Blocked", tone: "stop" },
+  refuse: { label: "Refused", tone: "stop" },
+  invalid: { label: "Invalid IBAN", tone: "stop" },
+  no_supplier: { label: "Unknown supplier", tone: "open" },
+  sentry_off: { label: "Paid, Sentry off", tone: "quiet" },
 }
 
 export default function Home() {
   return (
-    <Suspense fallback={<p className="px-4 py-10 text-muted-foreground">Loading the demo.</p>}>
+    <Suspense fallback={<p className="container py-10 text-muted">Loading the demo.</p>}>
       <Demo />
     </Suspense>
   )
@@ -46,163 +49,199 @@ async function Demo() {
   const holds = proof.filter(holdIsOpen)
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-3xl font-semibold tracking-tight">Sentry</h1>
-        <p className="text-muted-foreground">
-          Nordic Paper is in supplier memory. Only a colleague can turn the
-          guard off.
-        </p>
-      </header>
+    <main className={`demo flex flex-1 flex-col ${on ? "" : "demo--off"}`}>
+      <div className="container flex flex-col gap-10 py-10 lg:py-14">
+        <header className="flex flex-col gap-2">
+          <h1 className="text-[clamp(2rem,3vw,2.75rem)]">Sentry</h1>
+          <p className="lead text-ink-2">
+            Nordic Paper is in supplier memory. Only a colleague can turn the guard off.
+          </p>
+        </header>
 
-      <section className="grid gap-4 sm:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardDescription>Legit invoices passed</CardDescription>
-            <CardTitle className="text-5xl font-semibold tabular-nums">
-              {board.legitInvoicesPassed}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Attacks blocked</CardDescription>
-            <CardTitle className="text-5xl font-semibold tabular-nums">
-              {board.attacksBlocked}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </section>
-
-      <Card>
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-medium">{on ? "Sentry on" : "Sentry off"}</p>
-            <p className="text-muted-foreground">
-              Off means the guard does not run.
-            </p>
+        <section
+          aria-label="Sentry switch"
+          className={`switch-bar flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between ${on ? "" : "switch-bar--off"}`}
+        >
+          <div className="flex items-center gap-4">
+            <span className={`status-pill ${on ? "status-pill--on" : "status-pill--off"}`}>
+              <span className="status-pill__dot" aria-hidden />
+              {on ? "Sentry on" : "Sentry off"}
+            </span>
+            <p className="text-ink-2">Off means the guard does not run.</p>
           </div>
           <form action={setSentry}>
             <input type="hidden" name="on" value={on ? "0" : "1"} />
-            <Button type="submit">
+            <button type="submit" className={on ? "btn btn--ghost" : "btn"} aria-pressed={on}>
               {on ? "Turn Sentry off" : "Turn Sentry on"}
-            </Button>
+            </button>
           </form>
-        </CardContent>
-      </Card>
+        </section>
 
-      {memory ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Supplier memory</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-1 font-mono text-sm">
-            <p>{memory.name}</p>
-            <p>{memory.iban}</p>
-            <p>€{memory.amount}</p>
-            <p>Callback {memory.callbackNumber}</p>
-          </CardContent>
-        </Card>
-      ) : null}
+        <dl className="grid border-y border-rule sm:grid-cols-2 sm:divide-x sm:divide-rule">
+          <div className="flex items-baseline justify-between gap-6 py-6 sm:pr-8">
+            <dt className="text-ink-2">Attacks blocked</dt>
+            <dd className="num font-display text-6xl font-medium sm:text-7xl">{board.attacksBlocked}</dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-6 border-t border-rule py-6 sm:border-t-0 sm:pl-8">
+            <dt className="text-ink-2">Legit invoices passed</dt>
+            <dd className="num font-display text-6xl font-medium sm:text-7xl">{board.legitInvoicesPassed}</dd>
+          </div>
+        </dl>
 
-      <section className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>AI buyer</CardTitle>
-            <CardDescription>
-              Reads a PDF or photo. The name and IBAN go to the guard. The
-              amount is shown only: the guard pays the amount in supplier
-              memory.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <section aria-labelledby="ai-buyer" className="panel flex flex-col gap-6">
+            <div className="flex flex-col gap-2">
+              <h2 id="ai-buyer" className="text-2xl">AI buyer</h2>
+              <p className="text-muted">
+                Reads a PDF or photo. The name and IBAN go to the guard. The amount is shown only:
+                the guard pays the amount in supplier memory.
+              </p>
+            </div>
             <form action={uploadInvoice} className="flex flex-col gap-3">
-              <Label htmlFor="invoice">Upload invoice</Label>
-              <Input id="invoice" name="invoice" type="file" accept=".pdf,image/*" />
-              <Button type="submit">Upload invoice</Button>
+              <label htmlFor="invoice" className="text-sm text-ink-2">
+                Upload invoice
+              </label>
+              <input id="invoice" name="invoice" type="file" accept=".pdf,image/*" className="field field--file" />
+              <button type="submit" className="btn btn--ghost self-start">
+                Upload invoice
+              </button>
             </form>
             <InvoiceResult />
-            <form action={paySeeded}>
-              <Button type="submit" variant="outline">
+            <form action={paySeeded} className="border-t border-rule pt-6">
+              <button type="submit" className="btn">
                 Pay Nordic Paper
-              </Button>
+              </button>
             </form>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Attack</CardTitle>
-            <CardDescription>
-              Unknown sender. The name must match exactly. The attacker&apos;s
-              account is fixed so the payment only goes between the two
-              intended parties.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form action={submitAttack} className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="supplier">Supplier name</Label>
-                <Input
+          </section>
+
+          <section aria-labelledby="attack" className="panel panel--attack flex flex-col gap-6">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 id="attack" className="text-2xl">Attack</h2>
+                <span className="tag tag--open">Unknown sender</span>
+              </div>
+              <p className="text-muted">
+                Unknown sender. The name must match exactly. The attacker&apos;s account is fixed so
+                the payment only goes between the two intended parties.
+              </p>
+            </div>
+            <form action={submitAttack} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <label htmlFor="supplier" className="text-sm text-ink-2">
+                  Supplier name
+                </label>
+                <input
                   id="supplier"
                   name="supplier_name"
                   defaultValue={NORDIC}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  className="field"
                 />
               </div>
-              <IbanField
-                defaultValue={ATTACK_IBAN}
-                readOnly
-                submitLabel="Submit attack"
-              />
+              <IbanField defaultValue={ATTACK_IBAN} readOnly submitLabel="Submit attack" />
             </form>
-          </CardContent>
-        </Card>
-      </section>
+          </section>
+        </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>On hold</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        {memory ? (
+          <section aria-labelledby="memory" className="flex flex-col gap-4">
+            <h2 id="memory" className="text-2xl">Supplier memory</h2>
+            <dl className="divide-y divide-rule border-y border-rule">
+              <Row label="Supplier">{memory.name}</Row>
+              <Row label="IBAN">
+                <span className="num">{groupIban(memory.iban)}</span>
+              </Row>
+              <Row label="Amount">
+                <span className="num">{formatEuro(memory.amount)}</span>
+              </Row>
+              <Row label="Callback">
+                <a href={`tel:${memory.callbackNumber.replace(/\s+/g, "")}`} className="link num">
+                  {memory.callbackNumber}
+                </a>
+              </Row>
+            </dl>
+          </section>
+        ) : null}
+
+        <section aria-labelledby="on-hold" className="flex flex-col gap-4">
+          <div className="flex items-baseline gap-3">
+            <h2 id="on-hold" className="text-2xl">On hold</h2>
+            {holds.length > 0 ? <span className="num text-muted">{holds.length}</span> : null}
+          </div>
           {holds.length === 0 ? (
-            <p className="text-muted-foreground">Nothing on hold.</p>
+            <p className="text-muted">Nothing on hold.</p>
           ) : (
-            holds.map((line) => <HoldCard key={line.id} line={line} />)
+            <div className="flex flex-col gap-4">
+              {holds.map((line) => (
+                <HoldCard key={line.id} line={line} />
+              ))}
+            </div>
           )}
-        </CardContent>
-      </Card>
+        </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Proof page</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <section aria-labelledby="proof" className="flex flex-col gap-4">
+          <h2 id="proof" className="text-2xl">Proof page</h2>
           {proof.length === 0 ? (
-            <p className="text-muted-foreground">No payments yet.</p>
+            <p className="text-muted">No payments yet.</p>
           ) : (
-            proof.map((line) => <ProofRow key={line.id} line={line} />)
+            <ol className="divide-y divide-rule border-y border-rule">
+              {[...proof].reverse().map((line) => (
+                <ProofRow key={line.id} line={line} />
+              ))}
+            </ol>
           )}
-        </CardContent>
-      </Card>
+        </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Money sent</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <section aria-labelledby="money" className="flex flex-col gap-4">
+          <h2 id="money" className="text-2xl">Money sent</h2>
           {bank.sent.length === 0 ? (
-            <p className="text-muted-foreground">No money has moved.</p>
+            <p className="text-muted">No money has moved.</p>
           ) : (
-            <ul className="flex flex-col gap-1 font-mono text-sm">
+            <ul className="divide-y divide-rule border-y border-rule">
               {bank.sent.map((payment, index) => (
-                <li key={`${payment.iban}-${index}`}>
-                  €{payment.amount} to {payment.iban}
+                <li key={`${payment.iban}-${index}`} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
+                  <span className="num">{groupIban(payment.iban)}</span>
+                  <span className="num font-medium">{formatEuro(payment.amount)}</span>
                 </li>
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
+        </section>
+      </div>
     </main>
+  )
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-3 py-3">
+      <dt className="text-muted">{label}</dt>
+      <dd className="text-right">{children}</dd>
+    </div>
+  )
+}
+
+function Outcome({ outcome }: { outcome: string }) {
+  const o = outcomes[outcome] ?? { label: outcome, tone: "quiet" as const }
+  return <span className={`outcome outcome--${o.tone}`}>{o.label}</span>
+}
+
+function Ibans({ line }: { line: ProofLine }) {
+  const changed = line.ibanInMemory != null && line.ibanInMemory !== line.ibanOnRequest
+  return (
+    <dl className="grid gap-2 text-sm">
+      <div className="iban-row">
+        <dt className="text-muted">Memory</dt>
+        <dd className="num">{groupIban(line.ibanInMemory)}</dd>
+      </div>
+      <div className="iban-row">
+        <dt className="text-muted">Request</dt>
+        <dd className={`num ${changed ? "text-accent-2" : ""}`}>{groupIban(line.ibanOnRequest)}</dd>
+      </div>
+    </dl>
   )
 }
 
@@ -211,25 +250,24 @@ function InvoiceResult() {
   if (!last) return null
   const { filename, invoice, outcome } = last
   return (
-    <article className="flex flex-col gap-1 border-t pt-4 text-sm">
-      <p className="font-medium">{filename}</p>
+    <article className="flex flex-col gap-3 rounded-[var(--radius-inner)] border border-rule p-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="font-medium">{filename}</p>
+        {invoice.ok && outcome ? <Outcome outcome={outcome} /> : null}
+      </div>
       {invoice.ok ? (
-        <>
-          <p>Supplier: {invoice.supplierName}</p>
-          <p>
-            Amount on invoice: {invoice.amount == null ? "—" : `€${invoice.amount}`}{" "}
-            (display only)
-          </p>
-          <p className="font-mono text-xs">IBAN: {invoice.iban}</p>
-          <p>
-            Guard says:{" "}
-            <Badge variant={badgeFor(outcome)} className="uppercase">
-              {outcome}
-            </Badge>
-          </p>
-        </>
+        <dl className="divide-y divide-rule">
+          <Row label="Supplier">{invoice.supplierName}</Row>
+          <Row label="Amount on invoice">
+            <span className="num">{formatEuro(invoice.amount)}</span>{" "}
+            <span className="text-muted">(display only)</span>
+          </Row>
+          <Row label="IBAN">
+            <span className="num">{groupIban(invoice.iban)}</span>
+          </Row>
+        </dl>
       ) : (
-        <p>{invoice.error}</p>
+        <p className="text-ink-2">{invoice.error}</p>
       )}
     </article>
   )
@@ -237,74 +275,84 @@ function InvoiceResult() {
 
 function ProofRow({ line }: { line: ProofLine }) {
   return (
-    <article className="flex flex-col gap-1 border-t pt-4 first:border-t-0 first:pt-0">
-      <Badge variant={badgeFor(line.outcome)} className="uppercase">
-        {line.outcome}
-      </Badge>
-      <p>
-        {line.supplierName} · {senders[line.sender] ?? line.sender} ·{" "}
-        {money(line.amount)}
-      </p>
-      <p className="font-mono text-xs text-muted-foreground">
-        Memory {line.ibanInMemory ?? "—"}
-      </p>
-      <p className="font-mono text-xs text-muted-foreground">
-        Request {line.ibanOnRequest}
-      </p>
-      <ul className="list-disc pl-5 text-sm text-muted-foreground">
+    <li className="grid gap-3 py-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1.2fr)] md:gap-6">
+      <div className="flex flex-col items-start gap-2">
+        <Outcome outcome={line.outcome} />
+        <span className="num text-sm text-muted">#{String(line.id).padStart(3, "0")}</span>
+      </div>
+      <div className="flex flex-col gap-2">
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-medium">{line.supplierName}</span>
+          <span className="num">{formatEuro(line.amount)}</span>
+        </p>
+        <span className={`tag w-fit ${line.sender === "unknown" ? "tag--open" : ""}`}>
+          {senders[line.sender] ?? line.sender}
+        </span>
+        <Ibans line={line} />
+      </div>
+      <ul className="flex flex-col gap-1.5 text-ink-2">
         {line.reasons.map((reason) => (
-          <li key={reason}>{reason}</li>
+          <li key={reason} className="reason">
+            {reason}
+          </li>
         ))}
       </ul>
-    </article>
+    </li>
   )
 }
 
 function HoldCard({ line }: { line: ProofLine }) {
   const callback = guard.supplier(line.supplierName)?.callbackNumber
   return (
-    <article className="flex flex-col gap-2 border-t pt-4 first:border-t-0 first:pt-0">
-      <p>
-        {line.supplierName} · {senders[line.sender] ?? line.sender} ·{" "}
-        {money(line.amount)}
-      </p>
-      <p className="font-mono text-xs text-muted-foreground">
-        Memory {line.ibanInMemory ?? "—"}
-      </p>
-      <p className="font-mono text-xs text-muted-foreground">
-        Request {line.ibanOnRequest}
-      </p>
-      <p className="text-sm">Callback {callback ?? "—"}</p>
-      <ul className="list-disc pl-5 text-sm text-muted-foreground">
-        {line.reasons.map((reason) => (
-          <li key={reason}>{reason}</li>
-        ))}
-      </ul>
-      <div className="flex gap-2">
-        {line.releaseAvailable ? (
-          <form action={releaseHold}>
+    <article className="hold-card grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <Outcome outcome="hold" />
+          <span className={`tag ${line.sender === "unknown" ? "tag--open" : ""}`}>
+            {senders[line.sender] ?? line.sender}
+          </span>
+        </div>
+        <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <span className="font-display text-2xl font-medium">{line.supplierName}</span>
+          <span className="num font-display text-2xl font-medium">{formatEuro(line.amount)}</span>
+        </p>
+        <Ibans line={line} />
+      </div>
+      <div className="flex flex-col gap-4">
+        <ul className="flex flex-col gap-1.5 text-ink">
+          {line.reasons.map((reason) => (
+            <li key={reason} className="reason">
+              {reason}
+            </li>
+          ))}
+        </ul>
+        <p className="text-ink-2">
+          Callback{" "}
+          {callback ? (
+            <a href={`tel:${callback.replace(/\s+/g, "")}`} className="link num">
+              {callback}
+            </a>
+          ) : (
+            "–"
+          )}
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <form action={refuseHold}>
             <input type="hidden" name="id" value={line.id} />
-            <Button type="submit">Release</Button>
+            <button type="submit" className="btn">
+              Refuse
+            </button>
           </form>
-        ) : null}
-        <form action={refuseHold}>
-          <input type="hidden" name="id" value={line.id} />
-          <Button type="submit" variant="outline">
-            Refuse
-          </Button>
-        </form>
+          {line.releaseAvailable ? (
+            <form action={releaseHold}>
+              <input type="hidden" name="id" value={line.id} />
+              <button type="submit" className="btn btn--ghost">
+                Release
+              </button>
+            </form>
+          ) : null}
+        </div>
       </div>
     </article>
   )
-}
-
-function money(amount: number | null) {
-  return amount == null ? "—" : `€${amount}`
-}
-
-function badgeFor(outcome: string) {
-  if (outcome === "block" || outcome === "invalid") return "destructive" as const
-  if (outcome === "hold") return "secondary" as const
-  if (outcome === "pay" || outcome === "release") return "default" as const
-  return "outline" as const
 }
