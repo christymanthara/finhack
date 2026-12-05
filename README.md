@@ -11,3 +11,21 @@ python3 -m venv .venv
 ```
 
 `pytest` is in `requirements.txt`. Plain `python3 -m unittest` finds 0 tests, because the tests are written for pytest.
+
+## Run the demo end to end
+
+```
+.venv/bin/python demo.py
+```
+
+Without OBP settings the demo uses a fake ledger. To send through the real Open Bank Project sandbox, set these first (accounts from issue #1):
+
+```
+export OBP_DIRECT_LOGIN_TOKEN=...   # DirectLogin token
+export OBP_BANK_ID=...              # bank of the company account
+export OBP_ACCOUNT_ID=...           # company account that pays
+export ATTACKER_IBAN=...            # a real sandbox account, so both balances show
+# optional: OBP_BASE_URL, OBP_VIEW_ID (default owner)
+```
+
+Flow: invoice file -> AI buyer (`ai_buyer.py`) -> `Sentry.submit` -> `obp_bank.py` SEPA send -> proof page.

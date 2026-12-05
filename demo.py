@@ -13,6 +13,7 @@ from email.parser import BytesParser
 from email.policy import default as email_policy
 from pathlib import Path
 
+import obp_bank
 import obp_iban
 from ai_buyer import AiBuyer
 from invoice_reader import InvoiceRead
@@ -37,7 +38,10 @@ class Ledger:
         self.sent.append((iban, amount))
 
 
-BANK = Ledger()
+# Real OBP when OBP_BANK_ID, OBP_ACCOUNT_ID and OBP_DIRECT_LOGIN_TOKEN are set (issue #2),
+# otherwise the fake ledger so the demo still runs offline.
+BANK = obp_bank.from_env() or Ledger()
+LAST_ERROR = None  # set when the bank refuses a payment, shown on the page
 GUARD = Sentry(
     BANK,
     suppliers=(
@@ -82,6 +86,12 @@ def page():
     proof_rows = proof_rows or "<p class='empty'>No payments yet.</p>"
     holds = "\n".join(_hold_card(line) for line in GUARD.proof() if hold_is_open(line))
     holds = holds or "<p class='empty'>Nothing on hold.</p>"
+    error_box = f"<section><strong>Bank error</strong><div>{escape(LAST_ERROR)}</div></section>" if LAST_ERROR else ""
+    balance_box = ""
+    if hasattr(BANK, "balance"):
+        balance = BANK.balance()
+        if balance:
+            balance_box = f"<div class='sub'>OBP company account balance: {balance[1]:,.2f} {escape(balance[0])}</div>"
     if BANK.sent:
         ledger = "\n".join(
             f"<li>€{amount} to {escape(iban)}</li>" for iban, amount in BANK.sent
@@ -178,8 +188,10 @@ def page():
     <h2>Proof page</h2>
     {proof_rows}
   </section>
+  {error_box}
   <section>
     <h2>Money sent</h2>
+    {balance_box}
     <ul>{ledger}</ul>
   </section>
 </main>
@@ -299,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
             self._invoice(raw)
             return
         fields = parse_qs(raw.decode())
-        self._act(self.path, fields)
+        _guarded(self._act, self.path, fields)
         self.send_response(303)
         self.send_header("Location", "/")
         self.end_headers()
@@ -315,7 +327,9 @@ class Handler(BaseHTTPRequestHandler):
                 path = Path(folder) / ("upload" + Path(filename).suffix.lower())
                 path.write_bytes(data)
                 before = len(GUARD.proof())
-                invoice = BUYER.pay_invoice(path)
+                invoice = _guarded(BUYER.pay_invoice, path) or InvoiceRead(
+                    ok=False, error="the bank refused the payment"
+                )
             proof = GUARD.proof()
             outcome = proof[-1].outcome if invoice.ok and len(proof) > before else ""
             LAST_INVOICE = (Path(filename).name, invoice, outcome)
@@ -341,6 +355,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         return
+
+
+def _guarded(function, *args):
+    """Run a guard action; show a bank refusal on the page instead of crashing."""
+    global LAST_ERROR
+    try:
+        result = function(*args)
+        LAST_ERROR = None
+        return result
+    except obp_bank.ObpError as error:
+        LAST_ERROR = str(error)
+        return None
 
 
 def _colleague_act(fields, action):
