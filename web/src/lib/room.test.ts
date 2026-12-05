@@ -132,3 +132,15 @@ describe("the address a phone opens", () => {
     expect(phoneOrigin("localhost:3000", "http", "https://x.example/", lan).origin).toBe("https://x.example")
   })
 })
+
+describe("the presenter's laptop", () => {
+  it("is localhost only, never an address a phone uses", async () => {
+    const { isPresenterHost } = await import("./colleague-session")
+    expect(isPresenterHost("localhost:3000")).toBe(true)
+    expect(isPresenterHost("127.0.0.1:3000")).toBe(true)
+    expect(isPresenterHost("[::1]:3000")).toBe(true)
+    expect(isPresenterHost("192.168.1.20:3000")).toBe(false)
+    expect(isPresenterHost("localhost.evil.example")).toBe(false)
+    expect(isPresenterHost(null)).toBe(false)
+  })
+})

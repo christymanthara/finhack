@@ -44,6 +44,18 @@ _Avoid_: agent, user
 A logged-in person at the company.
 _Avoid_: human, user, agent
 
+**Presenter**:
+The person showing the demo on the laptop. Opened at `localhost`, the demo treats them as a colleague with no login. A phone, which reaches the app by the laptop's network address, is not.
+_Avoid_: admin, host
+
+**Visitor**:
+A person in the room who scans a bank's QR code and gets one sandbox account at that bank. A visitor's requests are always an unknown sender, or the AI buyer's usual payment. A visitor never releases, refuses, or turns Sentry on or off.
+_Avoid_: user, judge, attacker
+
+**Room banks**:
+The two sandbox banks the demo compares: Keen Cygnus Nightingale Bank, which has Sentry, and Umber Fontis Turtle Bank, which does not. A scan opens an account at one of them and never creates a bank.
+_Avoid_: iBank North, iBank South
+
 **Unknown**:
 A sender that is neither the AI buyer nor a colleague. A request that claims to be from the AI buyer but fails the signature check is also unknown.
 _Avoid_: attacker, anonymous, judge
@@ -125,7 +137,7 @@ What a colleague sees for a hold: the sender, the supplier name, both IBANs, the
 _Avoid_: proof page
 
 **Scoreboard**:
-The pair of counts shown with the demo: attacks blocked, and legit invoices passed. A payment sent while Sentry is off is in neither count.
+The pair of counts shown with the demo: attacks blocked, and legit invoices passed. A payment sent while Sentry is off is in neither count. On the room demo it counts the Sentry bank only.
 _Avoid_: proof page
 
 **Attacks blocked**:

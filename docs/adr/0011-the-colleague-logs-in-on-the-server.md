@@ -9,3 +9,5 @@ The colleague password is `COLLEAGUE_PASSWORD` when it is set. Otherwise the ser
 The path still sets the sender. The attack form is always `unknown`, and the AI buyer's upload and pay buttons are always `ai_buyer`, even in a colleague's browser. The AI buyer is built from submit only (0010), so it cannot reach the colleague door.
 
 Sessions live in the server process, like the guard (0009). A restart ends them, and a page left open sends the colleague to `/login`. The Python prototype is not changed: `demo.py` still passes `colleague` on its switch, release and refuse routes (0009).
+
+**The presenter.** Whoever shows the demo opens it on the laptop at `localhost`, and a request whose Host is `localhost`, `127.0.0.1` or `[::1]` is a colleague with no login (`isPresenterHost` in `colleague-session.ts`). Phones reach the app by the laptop's network address, so they never match and still need the colleague password. If the presenter opens the demo by the network address instead, the login applies.

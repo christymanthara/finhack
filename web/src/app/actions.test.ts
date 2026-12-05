@@ -12,7 +12,12 @@ const { jar, Redirect } = vi.hoisted(() => {
   return { jar: new Map<string, string>(), Redirect }
 })
 
+// the Host the request arrives on: a phone uses the laptop's network address,
+// the presenter uses localhost
+let host = "192.168.1.20:3000"
+
 vi.mock("next/headers", () => ({
+  headers: async () => ({ get: (name: string) => (name === "host" ? host : null) }),
   cookies: async () => ({
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
     set: (name: string, value: string) => void jar.set(name, value),
@@ -56,6 +61,25 @@ async function sentToLogin(promise: Promise<unknown>) {
 
 beforeEach(() => {
   vi.unstubAllEnvs()
+  host = "192.168.1.20:3000"
+})
+
+describe("the presenter on the laptop", () => {
+  test("localhost switches Sentry and refuses a hold with no login; a phone still cannot", async () => {
+    const app = await load()
+    await app.submitAttack(form({ supplier_name: NORDIC, iban: ATTACK_IBAN }))
+    const hold = app.guard.proof()[0]
+
+    await sentToLogin(app.setSentry(form({ on: "0" })))
+    expect(app.guard.sentryIsOn()).toBe(true)
+
+    host = "localhost:3000"
+    await app.setSentry(form({ on: "0" }))
+    expect(app.guard.sentryIsOn()).toBe(false)
+    await app.setSentry(form({ on: "1" }))
+    await app.refuseHold(form({ id: hold.id }))
+    expect(app.guard.proof().at(-1)).toMatchObject({ outcome: "refuse", sender: "colleague" })
+  })
 })
 
 describe("the colleague door on /demo", () => {
