@@ -1,8 +1,7 @@
-"use client"
-
 import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { logOut, useSession } from "@/lib/session"
+import { Suspense } from "react"
+import { logOutColleague } from "@/app/colleague-actions"
+import { currentColleague } from "@/lib/colleague-session"
 
 export function Logo() {
   return (
@@ -39,9 +38,6 @@ const links = [
 ]
 
 export function SiteHeader({ overlay = false, app = false }: { overlay?: boolean; app?: boolean }) {
-  const session = useSession()
-  const router = useRouter()
-
   return (
     <header
       className={
@@ -62,32 +58,9 @@ export function SiteHeader({ overlay = false, app = false }: { overlay?: boolean
           </nav>
         </div>
         <div className="flex items-center gap-2 text-sm">
-          {session ? (
-            <>
-              <span className="hidden text-ink-2 sm:inline">{session.company}</span>
-              <button
-                type="button"
-                className="btn btn--ghost btn--sm"
-                onClick={() => {
-                  logOut()
-                  router.push("/")
-                }}
-              >
-                Log out
-              </button>
-            </>
-          ) : app ? (
-            <span className="text-muted">Synthetic data</span>
-          ) : (
-            <>
-              <Link href="/login" className="btn btn--ghost btn--sm">
-                Log in
-              </Link>
-              <Link href="/signup" className="btn btn--sm">
-                Get started
-              </Link>
-            </>
-          )}
+          <Suspense fallback={null}>
+            <Account app={app} />
+          </Suspense>
         </div>
       </div>
       <nav
@@ -101,5 +74,45 @@ export function SiteHeader({ overlay = false, app = false }: { overlay?: boolean
         ))}
       </nav>
     </header>
+  )
+}
+
+// The session is read on the server (the colleague door), so it streams in
+// behind the Suspense boundary above.
+async function Account({ app }: { app: boolean }) {
+  const colleague = await currentColleague()
+  if (colleague) {
+    return (
+      <>
+        <span className="hidden text-ink-2 sm:inline">
+          {colleague.company ?? colleague.email}
+        </span>
+        <form action={logOutColleague}>
+          <button type="submit" className="btn btn--ghost btn--sm">
+            Log out
+          </button>
+        </form>
+      </>
+    )
+  }
+  if (app) {
+    return (
+      <>
+        <span className="hidden text-muted sm:inline">Synthetic data</span>
+        <Link href="/login" className="btn btn--ghost btn--sm">
+          Log in
+        </Link>
+      </>
+    )
+  }
+  return (
+    <>
+      <Link href="/login" className="btn btn--ghost btn--sm">
+        Log in
+      </Link>
+      <Link href="/signup" className="btn btn--sm">
+        Get started
+      </Link>
+    </>
   )
 }

@@ -13,6 +13,7 @@ Terms are in `GLOSSARY.md` and the agreed rules in `docs/adr/`.
 | Path | What it is |
 | --- | --- |
 | `sentry.py` | The guard: pay / hold / block, release, refuse, Sentry on/off, proof, scoreboard |
+| `signing.py` | Ed25519 signature for the AI buyer, and the registry of agents with a Consent (#3, #38) |
 | `ai_buyer.py` | The AI buyer: reads an invoice and submits it to the guard, nothing else |
 | `invoice_reader.py` | Reads a PDF, photo or Italian e-invoice into supplier name, amount and IBAN |
 | `obp_bank.py`, `obp_iban.py`, `obp.py` | OBP: send money, check an IBAN is an account, log in and read balances |
@@ -49,6 +50,8 @@ export ATTACKER_IBAN=DE52000000000000000003       # a real sandbox account, so b
 
 Flow: invoice file -> AI buyer (`ai_buyer.py`) -> `Sentry.submit` -> `obp_bank.py` SEPA send -> proof page.
 
+The AI buyer signs each request (`signing.py`, issues #3 and #38). The AI buyer card has two buttons that show a failed check: one changes the IBAN after signing, one replays the last signed request. Both are held as sender `unknown`, with the reason on the hold and the proof page. The **Money sent** list names the proof line, outcome and sender behind each payment, so a hold never looks like a payment.
+
 ## Run the web app
 
 ```
@@ -60,7 +63,13 @@ npm test
 
 See `web/README.md` for its settings. It needs Node.js 22 or later.
 
+In the Python demo, Sentry on or off is a toggle switch: green ON when the guard is checking payments, red OFF when it is not running. To turn Sentry on or off, or to release or refuse a hold, log in as a colleague at `/login`. The colleague password is printed in that terminal on the first page load, or set it with `COLLEAGUE_PASSWORD` (`docs/colleague-login.md`).
+
 ## Seed data
+
+**Stage 2, Laya-Finance (issue #18).** `laya_stage.py` runs only when stage 1 would pay and the request carries a short English `text`. Laya reads only that text, never the IBAN, memory, scam list or sender. It can only add a hold (proof line `stage 2`, release available); a benign label never clears a hold or block, and a model error is a hold. Sentry off never calls Laya. One threshold: the label must be `ordinary` with probability at least 0.7. `pip install laya`; the first call downloads `hravi/laya-finance` (~843 MB) and caches it. The "skip the callback" button on the AI buyer card is the demo line. **Hold timeline.** Every proof line has a time, and a release or refuse records the hold it closes. `/details` and the Python demo show each hold as held at a time, then refused or released at a time by the colleague (with the proof record number), or still waiting.
+
+The Next.js app cannot import the model, so `python laya_server.py` (`LAYA_PORT`, default 8766, 127.0.0.1 only) runs Laya locally and `web/src/lib/laya-client.ts` posts the words to it (`LAYA_URL` to change). If that process is not running, a request with text is held as stage 2 and nothing is paid. The `/demo` button "Pay with a 'skip the callback' message" is the demo line, and `/details` tags the hold "Stage 2".
 
 Supplier memory and the scam list load from `seed.json` when the demo starts (`seed.py`): per supplier a name, one IBAN, one amount and the callback number from the original contract, plus the scam IBANs and the `attacker_iban`. Memory changes only through a release, never by a payment sent while Sentry is off. The offline fixtures use placeholder IBANs. The Python OBP demo uses the verified Nordic Paper and simulated attacker sandbox IBANs for `sentry-hackathon`. Keep `attacker_iban` off `scam_ibans` (the attack is a hold); the one scam-list IBAN demos a block.
 

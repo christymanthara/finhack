@@ -2,6 +2,8 @@
 
 Open Bank Project is the bank adapter behind `send(iban, amount)`. Sentry still decides pay, hold, and block. OBP runs only after that decision is to send: a pay, a payment while Sentry is off, or a release.
 
+The team calls the sandbox through the Open Bank Project MCP, `call_obp_api`, with an `endpoint_id` from that server's endpoint index. That MCP is how we set up accounts and try a payment. The demo process does not go through it. `demo.py` still uses the local ledger until `send` performs the same SEPA call.
+
 The sandbox is `https://apisandbox.openbankproject.com`. A logged-in user can create a SEPA transaction request from the company account to an IBAN:
 
 ```json

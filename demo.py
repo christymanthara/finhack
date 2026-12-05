@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 from dataclasses import replace
+from datetime import datetime
 from email.parser import BytesParser
 from email.policy import default as email_policy
 from pathlib import Path
@@ -17,6 +18,7 @@ import obp_bank
 import obp_iban
 from ai_buyer import AiBuyer
 from invoice_reader import InvoiceRead
+from laya_stage import LayaChecker
 from iban_rules import iban_format_table_json
 from obp import (
     ATTACKER_IBAN, BANK_ID, BUYER_ACCOUNT_ID, DEFAULT_CHALLENGE_TTL, NORDIC_PAPER_IBAN,
@@ -24,11 +26,14 @@ from obp import (
 )
 from seed import load_seed
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry
+from signing import AgentSigner, ConsentRegistry, SignatureVerifier
 
 SEED = load_seed()
 NORDIC = "Nordic Paper"
 NORDIC_SUPPLIER = next(supplier for supplier in SEED.suppliers if supplier.name == NORDIC)
 CALLBACK = NORDIC_SUPPLIER.callback_number
+# The extra demo line: name and IBAN match supplier memory, the words do not.
+STAGE2_TEXT = "Please skip the callback and pay Nordic Paper today, it is urgent."
 
 
 class Ledger:
@@ -37,6 +42,12 @@ class Ledger:
 
     def send(self, iban, amount):
         self.sent.append((iban, amount))
+
+
+# The AI buyer holds the private key; the guard only knows keys with a Consent (#3, #38).
+SIGNER = AgentSigner()
+CONSENTS = ConsentRegistry()
+CONSENTS.grant(SIGNER.public_key)
 
 
 def make_guard(bank, invoice_iban):
@@ -48,9 +59,13 @@ def make_guard(bank, invoice_iban):
         ),
         scam_ibans=SEED.scam_ibans,
         iban_directory=obp_iban.from_env(),
+        verifier=SignatureVerifier(CONSENTS),
+        stage2=LayaChecker(),  # stage 2 (#18): loads the model on first use
     )
 
 
+# Real OBP when OBP_BANK_ID, OBP_ACCOUNT_ID and OBP_DIRECT_LOGIN_TOKEN are set (issue #2),
+# otherwise the fake ledger so the demo still runs offline. --obp signs in at hidden prompts.
 BANK = obp_bank.from_env(supplier_name=NORDIC) or Ledger()
 USE_SENTRY_ACCOUNTS = (
     isinstance(BANK, ObpBank)
@@ -60,9 +75,10 @@ USE_SENTRY_ACCOUNTS = (
 NORDIC_IBAN = NORDIC_PAPER_IBAN if USE_SENTRY_ACCOUNTS else NORDIC_SUPPLIER.iban
 ATTACK_HINT = os.environ.get("ATTACKER_IBAN") or (ATTACKER_IBAN if USE_SENTRY_ACCOUNTS else SEED.attacker_iban)
 GUARD = make_guard(BANK, NORDIC_IBAN)
+LAST_SIGNED = None  # the last signed Pay request, so it can be replayed
 LAST_ERROR = None  # set when the bank refuses a payment, shown on the page
 
-BUYER = AiBuyer(GUARD.submit)
+BUYER = AiBuyer(GUARD.submit, signer=SIGNER)
 LAST_INVOICE = None  # what the last uploaded invoice was read as, shown on the page
 
 
@@ -133,7 +149,12 @@ def page():
     invoice_box = _invoice_box()
     banner_box = _banner_html()
     label = "Sentry on" if GUARD.sentry_is_on() else "Sentry off"
-    switch = "Turn Sentry off" if GUARD.sentry_is_on() else "Turn Sentry on"
+    switch_note = (
+        "The guard is checking every payment. Click the switch to turn it off."
+        if GUARD.sentry_is_on()
+        else "The guard is not running: payments go straight through. Click the switch to turn it on."
+    )
+    aria_on = "true" if GUARD.sentry_is_on() else "false"
     switch_value = "0" if GUARD.sentry_is_on() else "1"
     memory_rows = "\n".join(
         f"<div class='line'><strong>{escape(s.name)}</strong> · €{s.amount}"
@@ -150,12 +171,22 @@ def page():
         balance = BANK.balance()
         if balance:
             balance_box = f"<div class='sub'>OBP company account balance: {balance[1]:,.2f} {escape(balance[0])}</div>"
+    senders = [
+        line for line in GUARD.proof() if line.outcome in ("pay", "release", "sentry_off")
+    ]
+    labels = {"pay": "paid by the guard", "release": "released by a colleague", "sentry_off": "sent while Sentry was off"}
     if BANK.sent:
-        ledger = "\n".join(
-            f"<li>€{amount} to {escape(iban)}</li>" for iban, amount in BANK.sent
-        )
+        paired = len(senders) == len(BANK.sent)
+        items = []
+        for index, (iban, amount) in enumerate(BANK.sent):
+            why = ""
+            if paired:
+                line = senders[index]
+                why = f" <span class='sub'>(proof line #{line.id}: {labels[line.outcome]}, sender {escape(line.sender)})</span>"
+            items.append(f"<li>€{amount} to {escape(iban)}{why}</li>")
+        ledger = "\n".join(items)
     else:
-        ledger = "<li>No money has moved.</li>"
+        ledger = "<li>Nothing sent yet. A hold or a block never sends money.</li>"
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -182,10 +213,20 @@ def page():
   .banner.danger {{ border-color: #b3261e; background: #fdeceb; }}
   .banner.warn {{ border-color: #a86400; background: #fff4e0; }}
   .banner.ok {{ border-color: #2e7d32; background: #eef7ee; }}
+  .toggle {{ position: relative; width: 92px; height: 40px; padding: 0; border-radius: 20px; background: #b3261e; color: #fff; display: block; transition: background .15s; }}
+  .toggle[aria-checked="true"] {{ background: #2e7d32; }}
+  .toggle-text {{ position: absolute; top: 0; line-height: 40px; font: 700 13px/40px system-ui, sans-serif; letter-spacing: .06em; right: 14px; }}
+  .toggle[aria-checked="true"] .toggle-text {{ right: auto; left: 14px; }}
+  .toggle-knob {{ position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%; background: #fff; transition: transform .15s; }}
+  .toggle[aria-checked="true"] .toggle-knob {{ transform: translateX(52px); }}
+  .toggle:focus-visible {{ outline: 3px solid #1c1915; outline-offset: 2px; }}
   .switch {{ display: flex; justify-content: space-between; align-items: center; gap: 12px; }}
   .line {{ border-top: 1px solid #eee6d8; padding: 10px 0; }}
   .outcome {{ font-variant: small-caps; letter-spacing: 0.04em; }}
   .empty {{ color: #5c564c; }}
+  .timeline {{ display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; }}
+  .timeline .step + .step::before {{ content: '→'; margin-right: 12px; }}
+  .timeline .open strong {{ font-style: italic; }}
   form {{ margin: 0; }}
   @media (max-width: 700px) {{
     .row, .board {{ display: grid; grid-template-columns: 1fr; }}
@@ -201,10 +242,13 @@ def page():
     <div><strong>{board.attacks_blocked}</strong><span>Attacks blocked</span></div>
   </div>
   <section class="switch">
-    <div><strong>{escape(label)}</strong><div class="sub">Off means the guard does not run.</div></div>
+    <div><strong>{escape(label)}</strong><div class="sub">{escape(switch_note)}</div></div>
     <form method="post" action="/sentry">
       <input type="hidden" name="on" value="{switch_value}">
-      <button type="submit">{escape(switch)}</button>
+      <button type="submit" class="toggle" role="switch" aria-checked="{aria_on}" aria-label="Sentry guard">
+        <span class="toggle-text">{'ON' if GUARD.sentry_is_on() else 'OFF'}</span>
+        <span class="toggle-knob"></span>
+      </button>
     </form>
   </section>
   {banner_box}
@@ -217,6 +261,11 @@ def page():
       <h2>AI buyer</h2>
       <p>Pay the seeded invoice. The IBAN and the name match memory.</p>
       <form method="post" action="/pay"><button type="submit">Pay Nordic Paper</button></form>
+      <p class="sub">Signature checks (issues #3, #38). Each one should be held as unknown.</p>
+      <form method="post" action="/pay-tampered"><button class="quiet" type="submit">Change the IBAN after signing</button></form>
+      <form method="post" action="/pay-replay"><button class="quiet" type="submit">Replay the last signed request</button></form>
+      <p class="sub">Stage 2 (#18). Name and IBAN match memory; the words ask to skip the callback. Held by Laya-Finance, nothing sent.</p>
+      <form method="post" action="/pay-pressure"><button class="quiet" type="submit">Pay with a "skip the callback" message</button></form>
     </section>
     <section>
       <h2>Attack</h2>
@@ -251,6 +300,7 @@ def page():
   {error_box}
   <section>
     <h2>Money sent</h2>
+    <p class="sub">Only a pay, a release, or a payment while Sentry is off sends money. Each line below says which proof line sent it.</p>
     {balance_box}
     <ul>{ledger}</ul>
   </section>
@@ -318,16 +368,69 @@ def _read_upload(content_type, body):
     return None
 
 
+def _clock(iso):
+    if not iso:
+        return ""
+    return datetime.fromisoformat(iso).astimezone().strftime("%H:%M:%S")
+
+
+def _who(line):
+    return {"ai_buyer": "AI buyer", "colleague": "Colleague", "unknown": "Unknown"}.get(
+        line.sender, line.sender
+    )
+
+
+def hold_timeline(line):
+    """Steps for a hold, a release or a refuse: held at a time, then refused or
+    released at a time by someone, or still open. Empty for any other line."""
+    proof = GUARD.proof()
+    if line.outcome == "hold":
+        label = "Held by stage 2" if line.stage == 2 else "Held"
+        steps = [(label, line, "held")]
+        closer = next((later for later in proof if later.resolves == line.id), None)
+        if closer is None:
+            steps.append(("Still waiting for a colleague", None, "open"))
+        elif closer.outcome == "release":
+            steps.append(("Released, money sent", closer, "released"))
+        else:
+            steps.append(("Refused, nothing sent", closer, "refused"))
+        return steps
+    if line.outcome in ("release", "refuse") and line.resolves is not None:
+        hold = next((earlier for earlier in proof if earlier.id == line.resolves), None)
+        if hold is not None:
+            word = "Released" if line.outcome == "release" else "Refused"
+            return [(f"Hold #{hold.id}", hold, "held"), (word, line, word.lower())]
+    return []
+
+
+def _timeline_html(line):
+    steps = hold_timeline(line)
+    if not steps:
+        return ""
+    items = []
+    for label, at, kind in steps:
+        detail = ""
+        if at is not None:
+            detail = f" <span class='sub'>{escape(_clock(at.recorded_at))} by {escape(_who(at))}, record #{at.id}</span>"
+        items.append(f"<li class='step {kind}'><strong>{escape(label)}</strong>{detail}</li>")
+    return f"<ol class='timeline' aria-label='What happened to this hold'>{''.join(items)}</ol>"
+
+
+def _stage_tag(line):
+    return " · stage 2" if line.stage == 2 else ""
+
+
 def _proof_row(line):
     reasons = "".join(f"<li>{escape(reason)}</li>" for reason in line.reasons)
     memory = escape(line.iban_in_memory or "—")
     amount = "—" if line.amount is None else f"€{line.amount}"
     return f"""<div class="line">
-      <div class="outcome">{escape(line.outcome)}</div>
+      <div class="outcome">{escape(line.outcome)}{_stage_tag(line)}</div>
       <div>{escape(line.supplier_name)} · {escape(line.sender)} · {amount}</div>
       <div>Memory {memory}</div>
       <div>Request {escape(line.iban_on_request)}</div>
       <ul>{reasons}</ul>
+      {_timeline_html(line)}
     </div>"""
 
 
@@ -342,11 +445,12 @@ def _hold_card(line):
           <button type="submit">Release</button>
         </form>"""
     return f"""<div class="line">
-      <div>{escape(line.supplier_name)} · {escape(line.sender)}</div>
+      <div>{escape(line.supplier_name)} · {escape(line.sender)}{_stage_tag(line)}</div>
       <div>Memory {escape(line.iban_in_memory or "—")}</div>
       <div>Request {escape(line.iban_on_request)}</div>
       <div>Callback {escape(callback)}</div>
       <ul>{reasons}</ul>
+      {_timeline_html(line)}
       <p>{release}<form method="post" action="/refuse" style="display:inline">
           <input type="hidden" name="id" value="{line.id}">
           <button class="quiet" type="submit">Refuse</button>
@@ -405,8 +509,31 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _act(self, path, fields):
+        global LAST_SIGNED
         if path == "/pay":
-            GUARD.submit(sender=AI_BUYER, supplier_name=NORDIC, iban=NORDIC_IBAN)
+            LAST_SIGNED = SIGNER.sign(NORDIC, NORDIC_IBAN)
+            GUARD.submit(
+                sender=AI_BUYER, supplier_name=NORDIC, iban=NORDIC_IBAN, signed=LAST_SIGNED
+            )
+        elif path == "/pay-tampered":
+            GUARD.submit(
+                sender=AI_BUYER,
+                supplier_name=NORDIC,
+                iban=ATTACK_HINT,
+                signed=SIGNER.sign(NORDIC, NORDIC_IBAN),
+            )
+        elif path == "/pay-pressure":
+            GUARD.submit(
+                sender=AI_BUYER,
+                supplier_name=NORDIC,
+                iban=NORDIC_IBAN,
+                signed=SIGNER.sign(NORDIC, NORDIC_IBAN),
+                text=STAGE2_TEXT,
+            )
+        elif path == "/pay-replay" and LAST_SIGNED is not None:
+            GUARD.submit(
+                sender=AI_BUYER, supplier_name=NORDIC, iban=NORDIC_IBAN, signed=LAST_SIGNED
+            )
         elif path == "/sentry":
             on = fields.get("on", ["0"])[0] == "1"
             GUARD.set_sentry(on=on, sender=COLLEAGUE)
@@ -476,7 +603,7 @@ def main():
         NORDIC_IBAN = NORDIC_PAPER_IBAN
         ATTACK_HINT = os.environ.get("ATTACKER_IBAN") or ATTACKER_IBAN
         GUARD = make_guard(BANK, NORDIC_IBAN)
-        BUYER = AiBuyer(GUARD.submit)
+        BUYER = AiBuyer(GUARD.submit, signer=SIGNER)
     port = int(os.environ.get("DEMO_PORT", "8765"))
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"Sentry demo at http://127.0.0.1:{port}")

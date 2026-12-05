@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 try:
     from schwifty import IBAN as _SchwiftyIBAN
@@ -13,6 +14,8 @@ COLLEAGUE = "colleague"
 UNKNOWN = "unknown"
 
 UNVERIFIED_REASON = "Could not check this IBAN with Open Bank Project"
+SIGNATURE_REASON = "AI buyer signature missing, invalid, changed, or replayed"
+STAGE2_ERROR_REASON = "Stage 2 (Laya-Finance) could not read the wording, so nothing is paid"
 
 
 @dataclass(frozen=True)
@@ -41,6 +44,9 @@ class ProofLine:
     release_available: bool = False
     id: int = 0
     obp_transaction_id: str | None = None
+    resolves: int | None = None  # on a release or refuse: the id of the hold it closes
+    recorded_at: str = ""  # ISO time the guard wrote this line
+    stage: int = 1  # 2 when the Laya-Finance wording check made this hold (#18)
 
 
 def _compact_iban(iban):
@@ -84,8 +90,11 @@ def _own_iban_is_valid(iban):
 
 
 class Sentry:
-    def __init__(self, bank, suppliers, scam_ibans, iban_directory=None):
+    def __init__(self, bank, suppliers, scam_ibans, iban_directory=None, verifier=None, stage2=None):
         self._bank = bank
+        self._stage2 = stage2
+        self._verifier = verifier
+        self._signature_failed = False
         self._iban_directory = iban_directory
         self._suppliers = {supplier.name: supplier for supplier in suppliers}
         self._scam_ibans = {_compact_iban(iban) for iban in scam_ibans}
@@ -106,7 +115,15 @@ class Sentry:
     def supplier(self, name):
         return self._suppliers.get(name)
 
-    def submit(self, sender, supplier_name, iban):
+    def submit(self, sender, supplier_name, iban, signed=None, text=None):
+        self._signature_failed = False
+        if (
+            sender == AI_BUYER
+            and self._verifier is not None
+            and not self._verifier.verify(signed, supplier_name, iban)
+        ):
+            sender = UNKNOWN
+            self._signature_failed = True
         supplier = self._suppliers.get(supplier_name)
         if not _iban_is_valid(iban):
             self._record(
@@ -190,6 +207,21 @@ class Sentry:
                 release_available=True,
             )
             return
+        if self._stage2 is not None and text:
+            hold_reason = self._stage2_hold(text)
+            if hold_reason is not None:
+                self._record(
+                    sender=sender,
+                    supplier_name=supplier_name,
+                    iban_in_memory=supplier.iban,
+                    iban_on_request=iban,
+                    amount=supplier.amount,
+                    outcome="hold",
+                    reasons=(hold_reason,),
+                    release_available=True,
+                    stage=2,
+                )
+                return
         sender_reason = (
             "Sender is a colleague" if sender == COLLEAGUE else "Sender is the AI buyer"
         )
@@ -236,6 +268,7 @@ class Sentry:
             outcome="release",
             obp_transaction_id=transaction_id,
             reasons=("Colleague recorded the call to the original contract",),
+            resolves=line.id,
         )
 
     def refuse(self, line, sender):
@@ -250,6 +283,7 @@ class Sentry:
             amount=line.amount,
             outcome="refuse",
             reasons=("Colleague refused the hold",),
+            resolves=line.id,
         )
 
     def proof(self):
@@ -259,6 +293,14 @@ class Sentry:
         legit = sum(line.outcome == "pay" for line in self._proof)
         blocked = sum(line.outcome in ("hold", "block") for line in self._proof)
         return Scoreboard(legit_invoices_passed=legit, attacks_blocked=blocked)
+
+    def _stage2_hold(self, text):
+        """The stage-2 hold reason, or None when the wording may be paid."""
+        try:
+            result = self._stage2.check(text)
+        except Exception:
+            return STAGE2_ERROR_REASON
+        return result.reason if result.hold else None
 
     def _submit_while_off(self, sender, supplier_name, iban, supplier):
         if supplier is None:
@@ -285,6 +327,12 @@ class Sentry:
         )
 
     def _record(self, **fields):
-        line = ProofLine(id=len(self._proof) + 1, **fields)
+        if self._signature_failed and fields["outcome"] == "hold":
+            fields["reasons"] = tuple(fields["reasons"]) + (SIGNATURE_REASON,)
+        line = ProofLine(
+            id=len(self._proof) + 1,
+            recorded_at=datetime.now(timezone.utc).isoformat(),
+            **fields,
+        )
         self._proof.append(line)
         return line
