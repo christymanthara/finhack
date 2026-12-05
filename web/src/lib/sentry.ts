@@ -4,8 +4,11 @@
  * sentry.test.ts mirror tests/test_sentry.py.
  */
 
+import { createHash } from "node:crypto"
 import { compactIban, ibanCountry, ibanIsValid } from "./iban"
 import type { IbanDirectory } from "./obp"
+
+const GENESIS = "0".repeat(64)
 
 export const AI_BUYER = "ai_buyer"
 export const COLLEAGUE = "colleague"
@@ -36,10 +39,46 @@ export type ProofLine = {
   outcome: string
   reasons: string[]
   releaseAvailable: boolean
+  transactionId: string | null
+  previousHash: string
+  hash: string
 }
 
 export type Bank = {
-  send(iban: string, amount: number): void | Promise<void>
+  send(
+    iban: string,
+    amount: number,
+  ): void | string | Promise<void | string | undefined>
+}
+
+type ProofBody = Omit<ProofLine, "hash">
+
+function lineHash(line: ProofBody) {
+  const payload = JSON.stringify({
+    id: line.id,
+    previousHash: line.previousHash,
+    sender: line.sender,
+    supplierName: line.supplierName,
+    ibanInMemory: line.ibanInMemory,
+    ibanOnRequest: line.ibanOnRequest,
+    amount: line.amount,
+    outcome: line.outcome,
+    reasons: line.reasons,
+    releaseAvailable: line.releaseAvailable,
+    transactionId: line.transactionId,
+  })
+  return createHash("sha256").update(payload).digest("hex")
+}
+
+export function chainStatus(lines: readonly ProofLine[]): "intact" | "broken" {
+  let previousHash: string = GENESIS
+  for (const line of lines) {
+    const { hash, ...body } = line
+    const recomputed = lineHash({ ...body, previousHash })
+    if (line.previousHash !== previousHash || hash !== recomputed) return "broken"
+    previousHash = recomputed
+  }
+  return "intact"
 }
 
 export class Sentry {
@@ -166,7 +205,7 @@ export class Sentry {
     }
     const senderReason =
       sender === COLLEAGUE ? "Sender is a colleague" : "Sender is the AI buyer"
-    await this.bank.send(compact, supplier.amount)
+    const transactionId = await this.paymentId(compact, supplier.amount)
     this.record({
       sender,
       supplierName,
@@ -180,6 +219,7 @@ export class Sentry {
         senderReason,
         "IBAN is not on the scam list",
       ],
+      transactionId,
     })
   }
 
@@ -190,7 +230,7 @@ export class Sentry {
     if (!supplier || line.amount == null) return
     this.closedHolds.add(line.id)
     const paidIban = compactIban(line.ibanOnRequest)
-    await this.bank.send(paidIban, line.amount)
+    const transactionId = await this.paymentId(paidIban, line.amount)
     this.suppliers.set(line.supplierName, { ...supplier, iban: paidIban })
     this.record({
       sender,
@@ -200,6 +240,7 @@ export class Sentry {
       amount: line.amount,
       outcome: "release",
       reasons: ["Colleague recorded the call to the original contract"],
+      transactionId,
     })
   }
 
@@ -225,6 +266,10 @@ export class Sentry {
 
   proof() {
     return [...this.lines]
+  }
+
+  chainStatus() {
+    return chainStatus(this.lines)
   }
 
   scoreboard(): Scoreboard {
@@ -255,7 +300,7 @@ export class Sentry {
       })
       return
     }
-    await this.bank.send(compactIban(iban), supplier.amount)
+    const transactionId = await this.paymentId(compactIban(iban), supplier.amount)
     this.record({
       sender,
       supplierName,
@@ -264,19 +309,30 @@ export class Sentry {
       amount: supplier.amount,
       outcome: "sentry_off",
       reasons: ["Sentry was off, so the guard did not run"],
+      transactionId,
     })
   }
 
+  private async paymentId(iban: string, amount: number) {
+    const id = await this.bank.send(iban, amount)
+    return typeof id === "string" && id.length > 0 ? id : null
+  }
+
   private record(
-    fields: Omit<ProofLine, "id" | "releaseAvailable"> & {
+    fields: Omit<ProofLine, "id" | "hash" | "previousHash" | "releaseAvailable" | "transactionId"> & {
       releaseAvailable?: boolean
+      transactionId?: string | null
     },
   ) {
-    const line: ProofLine = {
+    const previousHash = this.lines.at(-1)?.hash ?? GENESIS
+    const body: ProofBody = {
       releaseAvailable: false,
+      transactionId: null,
       ...fields,
       id: this.lines.length + 1,
+      previousHash,
     }
+    const line: ProofLine = { ...body, hash: lineHash(body) }
     this.lines.push(line)
     return line
   }

@@ -20,7 +20,7 @@ import {
   submitAttack,
 } from "@/app/actions"
 import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen } from "@/lib/demo"
-import type { ProofLine } from "@/lib/sentry"
+import { chainStatus, type ProofLine } from "@/lib/sentry"
 
 const senders: Record<string, string> = {
   ai_buyer: "AI buyer",
@@ -71,6 +71,9 @@ async function Demo() {
             </CardTitle>
           </CardHeader>
         </Card>
+        <p className="text-sm text-muted-foreground sm:col-span-2">
+          A payment sent while Sentry is off is in neither count.
+        </p>
       </section>
 
       <Card>
@@ -163,6 +166,9 @@ async function Demo() {
       <Card>
         <CardHeader>
           <CardTitle>Proof page</CardTitle>
+          <CardDescription>
+            {chainStatus(proof) === "intact" ? "Chain intact" : "Chain broken"}
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {proof.length === 0 ? (
@@ -211,6 +217,11 @@ function ProofRow({ line }: { line: ProofLine }) {
       <p className="font-mono text-xs text-muted-foreground">
         Request {line.ibanOnRequest}
       </p>
+      {line.transactionId ? (
+        <p className="font-mono text-xs text-muted-foreground">
+          Transaction {line.transactionId}
+        </p>
+      ) : null}
       <ul className="list-disc pl-5 text-sm text-muted-foreground">
         {line.reasons.map((reason) => (
           <li key={reason}>{reason}</li>

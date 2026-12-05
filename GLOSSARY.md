@@ -93,8 +93,20 @@ An IBAN that fails its check digits, or that is not an account at any bank in Op
 _Avoid_: block, hold, pay
 
 **Proof page**:
-The record of each guard decision, of each release and refuse beside its hold, of each payment sent while Sentry is off, and of each invalid IBAN. Each line carries the sender, the supplier name, the IBAN in supplier memory, the IBAN on the request, the amount, and every reason for the outcome. A release or a refuse does not change the hold.
+The record of each guard decision, of each release and refuse beside its hold, of each payment sent while Sentry is off, and of each invalid IBAN. Each line carries the sender, the supplier name, the IBAN in supplier memory, the IBAN on the request, the amount, every reason for the outcome, and the transaction id when money moved. The page reports the chain as intact or broken. A release or a refuse does not change the hold.
 _Avoid_: scoreboard, hold screen
+
+**Transaction id**:
+The bank's id for money that moved, carried on that proof line as evidence of the payment. It does not explain the decision.
+_Avoid_: receipt, reference, reason
+
+**Chain intact**:
+The proof page's report that every stored line still agrees with the log.
+_Avoid_: verified, valid
+
+**Chain broken**:
+The proof page's report that a stored line has been changed.
+_Avoid_: tampered, invalid
 
 **Hold screen**:
 What a colleague sees for a hold: the sender, the supplier name, both IBANs, the amount, and every reason. The colleague can refuse it. Release is there only when the supplier was found.
