@@ -112,6 +112,10 @@ _Avoid_: block
 The count of pay decisions.
 _Avoid_: approvals
 
+**Could not read**:
+The result when an invoice file cannot be turned into a supplier name and an IBAN. Nothing is sent to the guard, and the reader never crashes.
+_Avoid_: invalid (that word is for an IBAN that fails its checks)
+
 **Original contract**:
 The agreement that holds the supplier's real phone number. A hold is released only after a call to that number.
 _Avoid_: the email, the invoice
