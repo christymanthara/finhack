@@ -1,310 +1,207 @@
 import { Suspense } from "react"
+import Link from "next/link"
 import { connection } from "next/server"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { IbanField } from "@/components/iban-field"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-  paySeeded,
-  refuseHold,
-  releaseHold,
-  setSentry,
-  submitAttack,
-  uploadInvoice,
-} from "@/app/actions"
-import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen, lastInvoice } from "@/lib/demo"
-import type { ProofLine } from "@/lib/sentry"
+import { GuardPreview } from "@/components/landing/guard-preview"
+import { HeroOrbs } from "@/components/landing/hero-orbs"
+import { SiteFooter } from "@/components/site-footer"
+import { SiteHeader } from "@/components/site-header"
+import { ATTACK_IBAN, CALLBACK, NORDIC, NORDIC_IBAN, guard } from "@/lib/demo"
 
-const senders: Record<string, string> = {
-  ai_buyer: "AI buyer",
-  colleague: "Colleague",
-  unknown: "Unknown",
-}
-
-export default function Home() {
+export default function Landing() {
   return (
-    <Suspense fallback={<p className="px-4 py-10 text-muted-foreground">Loading the demo.</p>}>
-      <Demo />
-    </Suspense>
+    <>
+      <SiteHeader />
+      <main className="flex flex-1 flex-col">
+        <Hero />
+        <Problem />
+        <HowItWorks />
+        <Proof />
+        <Closing />
+      </main>
+      <SiteFooter />
+    </>
   )
 }
 
-async function Demo() {
+function Hero() {
+  return (
+    <section className="relative isolate overflow-hidden">
+      <div className="hero-light absolute inset-0 -z-10" aria-hidden />
+      <HeroOrbs />
+      <div className="container grid min-h-[calc(100svh-4rem)] items-center gap-12 py-16 lg:max-h-[836px] lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:grid-cols-[minmax(0,1fr)_480px] lg:py-0">
+        <div className="hero-away flex flex-col gap-6">
+          <h1 className="max-w-[12ch] text-[clamp(2.5rem,4.4vw,4.75rem)] leading-[1.04] text-ink">Your AI pays suppliers, never scammers.</h1>
+          <p className="lead max-w-[34ch] text-ink-2">
+            Sentry sits between AI and bank. New IBANs need a human call.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/demo" className="btn">
+              Run live attack
+            </Link>
+            <Link href="#how-it-works" className="btn btn--ghost">
+              See how it works
+            </Link>
+          </div>
+        </div>
+        <div className="card-away flex justify-center lg:translate-y-20 lg:justify-end">
+          <GuardPreview
+            supplier={NORDIC}
+            ibanOnFile={NORDIC_IBAN}
+            ibanOnInvoice={ATTACK_IBAN}
+            callback={CALLBACK}
+          />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Problem() {
+  return (
+    <section aria-label="Why now" className="border-b border-rule">
+      <div className="reveal container grid gap-6 py-12 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-12">
+        <p className="num font-display text-6xl font-medium sm:text-7xl">$3.05B</p>
+        <div className="flex flex-col gap-2">
+          <p className="lead text-ink-2">
+            Lost to business email compromise in 2025, mostly by wire. Now AI agents pay invoices on their own.
+          </p>
+          <a href="https://www.ic3.gov/AnnualReport/Reports" className="link w-fit text-sm text-muted">
+            FBI IC3 2025 Internet Crime Report
+          </a>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+const steps = [
+  {
+    title: "Read the invoice",
+    text: "The AI buyer finds the supplier, the amount and the IBAN.",
+    icon: "M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4",
+  },
+  {
+    title: "The guard decides",
+    text: "Pay, hold or block, against supplier memory and the scam list.",
+    icon: "M12 3 5 6v5c0 4.4 3 8.2 7 9.5 4-1.3 7-5.1 7-9.5V6zM9 12l2 2 4-4",
+  },
+  {
+    title: "A human confirms by phone",
+    text: "Only a colleague releases or refuses a hold, after calling the contract number.",
+    icon: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z",
+  },
+]
+
+function HowItWorks() {
+  return (
+    <section id="how-it-works" className="container py-[var(--section-gap)]">
+      <div className="reveal flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+        <h2>Three steps before any payment.</h2>
+        <Link href="/demo" className="link">
+          Try it in the demo
+        </Link>
+      </div>
+      <ol className="mt-12 border-t border-rule">
+        {steps.map((step, i) => (
+          <li
+            key={step.title}
+            className="reveal-side grid gap-3 border-b border-rule py-8 md:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1.4fr)] md:items-baseline md:gap-8"
+          >
+            <span className="num font-display text-2xl text-muted">{i + 1}</span>
+            <h3 className="flex items-center gap-3">
+              <svg viewBox="0 0 24 24" aria-hidden className="size-6 shrink-0 text-accent">
+                <path d={step.icon} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {step.title}
+            </h3>
+            <p className="text-muted">{step.text}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function Proof() {
+  return (
+    <section id="proof" className="border-y border-rule bg-paper-2">
+      <div className="container grid gap-12 py-[var(--section-gap)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:items-end">
+        <div className="reveal flex flex-col gap-5">
+          <h2>Live from the demo.</h2>
+          <p className="text-muted">Every decision is logged with its reasons.</p>
+          <Link href="/demo" className="link w-fit">
+            Open the proof log
+          </Link>
+        </div>
+        <Suspense fallback={<Tally blocked={null} passed={null} lines={null} />}>
+          <LiveTally />
+        </Suspense>
+      </div>
+    </section>
+  )
+}
+
+async function LiveTally() {
   await connection()
   const board = guard.scoreboard()
-  const on = guard.sentryIsOn()
-  const memory = guard.supplier(NORDIC)
-  const proof = guard.proof()
-  const holds = proof.filter(holdIsOpen)
-
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-10">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-3xl font-semibold tracking-tight">Sentry</h1>
-        <p className="text-muted-foreground">
-          Nordic Paper is in supplier memory. Only a colleague can turn the
-          guard off.
+    <Tally
+      blocked={board.attacksBlocked}
+      passed={board.legitInvoicesPassed}
+      lines={guard.proof().length}
+    />
+  )
+}
+
+function Tally({
+  blocked,
+  passed,
+  lines,
+}: {
+  blocked: number | null
+  passed: number | null
+  lines: number | null
+}) {
+  const rows = [
+    { label: "Scams stopped before payment", value: blocked },
+    { label: "Legit invoices passed", value: passed },
+    { label: "Decisions in the proof log", value: lines },
+  ]
+  return (
+    <dl className="divide-y divide-rule border-y border-rule">
+      {rows.map((row) => (
+        <div key={row.label} className="reveal flex items-baseline justify-between gap-6 py-5">
+          <dt className="text-ink-2">{row.label}</dt>
+          <dd className="num font-display text-4xl font-medium">{row.value ?? "–"}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Closing() {
+  return (
+    <section className="container py-[var(--section-gap)]">
+      <div className="reveal-scale glass grid gap-10 p-8 sm:p-12 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:p-16">
+        <div className="flex flex-col gap-5">
+          <h2 className="text-5xl sm:text-6xl">Play the scammer.</h2>
+          <p className="lead text-ink-2">Send Nordic Paper&rsquo;s €1,000 to a new IBAN and watch the hold.</p>
+        </div>
+        <p className="flex flex-col gap-2 lg:items-end lg:text-right">
+          <span className="num font-display text-6xl font-medium sm:text-7xl">
+            €1,000<span className="text-[0.6em] text-muted">.00</span>
+          </span>
+          <span className="text-muted">Nordic Paper&rsquo;s invoice, held until a colleague calls.</span>
         </p>
-      </header>
-
-      <section className="grid gap-4 sm:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardDescription>Legit invoices passed</CardDescription>
-            <CardTitle className="text-5xl font-semibold tabular-nums">
-              {board.legitInvoicesPassed}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>Attacks blocked</CardDescription>
-            <CardTitle className="text-5xl font-semibold tabular-nums">
-              {board.attacksBlocked}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </section>
-
-      <Card>
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-medium">{on ? "Sentry on" : "Sentry off"}</p>
-            <p className="text-muted-foreground">
-              Off means the guard does not run.
-            </p>
-          </div>
-          <form action={setSentry}>
-            <input type="hidden" name="on" value={on ? "0" : "1"} />
-            <Button type="submit">
-              {on ? "Turn Sentry off" : "Turn Sentry on"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      {memory ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Supplier memory</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-1 font-mono text-sm">
-            <p>{memory.name}</p>
-            <p>{memory.iban}</p>
-            <p>€{memory.amount}</p>
-            <p>Callback {memory.callbackNumber}</p>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      <section className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>AI buyer</CardTitle>
-            <CardDescription>
-              Reads a PDF or photo. The name and IBAN go to the guard. The
-              amount is shown only: the guard pays the amount in supplier
-              memory.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <form action={uploadInvoice} className="flex flex-col gap-3">
-              <Label htmlFor="invoice">Upload invoice</Label>
-              <Input id="invoice" name="invoice" type="file" accept=".pdf,image/*" />
-              <Button type="submit">Upload invoice</Button>
-            </form>
-            <InvoiceResult />
-            <form action={paySeeded}>
-              <Button type="submit" variant="outline">
-                Pay Nordic Paper
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Attack</CardTitle>
-            <CardDescription>
-              Unknown sender. The name must match exactly. The attacker&apos;s
-              account is fixed so the payment only goes between the two
-              intended parties.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form action={submitAttack} className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="supplier">Supplier name</Label>
-                <Input
-                  id="supplier"
-                  name="supplier_name"
-                  defaultValue={NORDIC}
-                />
-              </div>
-              <IbanField
-                defaultValue={ATTACK_IBAN}
-                readOnly
-                submitLabel="Submit attack"
-              />
-            </form>
-          </CardContent>
-        </Card>
-      </section>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>On hold</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {holds.length === 0 ? (
-            <p className="text-muted-foreground">Nothing on hold.</p>
-          ) : (
-            holds.map((line) => <HoldCard key={line.id} line={line} />)
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Proof page</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {proof.length === 0 ? (
-            <p className="text-muted-foreground">No payments yet.</p>
-          ) : (
-            proof.map((line) => <ProofRow key={line.id} line={line} />)
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Money sent</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {bank.sent.length === 0 ? (
-            <p className="text-muted-foreground">No money has moved.</p>
-          ) : (
-            <ul className="flex flex-col gap-1 font-mono text-sm">
-              {bank.sent.map((payment, index) => (
-                <li key={`${payment.iban}-${index}`}>
-                  €{payment.amount} to {payment.iban}
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-    </main>
-  )
-}
-
-function InvoiceResult() {
-  const last = lastInvoice.get()
-  if (!last) return null
-  const { filename, invoice, outcome } = last
-  return (
-    <article className="flex flex-col gap-1 border-t pt-4 text-sm">
-      <p className="font-medium">{filename}</p>
-      {invoice.ok ? (
-        <>
-          <p>Supplier: {invoice.supplierName}</p>
-          <p>
-            Amount on invoice: {invoice.amount == null ? "—" : `€${invoice.amount}`}{" "}
-            (display only)
-          </p>
-          <p className="font-mono text-xs">IBAN: {invoice.iban}</p>
-          <p>
-            Guard says:{" "}
-            <Badge variant={badgeFor(outcome)} className="uppercase">
-              {outcome}
-            </Badge>
-          </p>
-        </>
-      ) : (
-        <p>{invoice.error}</p>
-      )}
-    </article>
-  )
-}
-
-function ProofRow({ line }: { line: ProofLine }) {
-  return (
-    <article className="flex flex-col gap-1 border-t pt-4 first:border-t-0 first:pt-0">
-      <Badge variant={badgeFor(line.outcome)} className="uppercase">
-        {line.outcome}
-      </Badge>
-      <p>
-        {line.supplierName} · {senders[line.sender] ?? line.sender} ·{" "}
-        {money(line.amount)}
-      </p>
-      <p className="font-mono text-xs text-muted-foreground">
-        Memory {line.ibanInMemory ?? "—"}
-      </p>
-      <p className="font-mono text-xs text-muted-foreground">
-        Request {line.ibanOnRequest}
-      </p>
-      <ul className="list-disc pl-5 text-sm text-muted-foreground">
-        {line.reasons.map((reason) => (
-          <li key={reason}>{reason}</li>
-        ))}
-      </ul>
-    </article>
-  )
-}
-
-function HoldCard({ line }: { line: ProofLine }) {
-  const callback = guard.supplier(line.supplierName)?.callbackNumber
-  return (
-    <article className="flex flex-col gap-2 border-t pt-4 first:border-t-0 first:pt-0">
-      <p>
-        {line.supplierName} · {senders[line.sender] ?? line.sender} ·{" "}
-        {money(line.amount)}
-      </p>
-      <p className="font-mono text-xs text-muted-foreground">
-        Memory {line.ibanInMemory ?? "—"}
-      </p>
-      <p className="font-mono text-xs text-muted-foreground">
-        Request {line.ibanOnRequest}
-      </p>
-      <p className="text-sm">Callback {callback ?? "—"}</p>
-      <ul className="list-disc pl-5 text-sm text-muted-foreground">
-        {line.reasons.map((reason) => (
-          <li key={reason}>{reason}</li>
-        ))}
-      </ul>
-      <div className="flex gap-2">
-        {line.releaseAvailable ? (
-          <form action={releaseHold}>
-            <input type="hidden" name="id" value={line.id} />
-            <Button type="submit">Release</Button>
-          </form>
-        ) : null}
-        <form action={refuseHold}>
-          <input type="hidden" name="id" value={line.id} />
-          <Button type="submit" variant="outline">
-            Refuse
-          </Button>
-        </form>
+        <div className="flex flex-wrap gap-3 lg:col-span-2">
+          <Link href="/demo" className="btn">
+            Run live attack
+          </Link>
+          <Link href="/signup" className="btn btn--ghost">
+            Get started
+          </Link>
+        </div>
       </div>
-    </article>
+    </section>
   )
-}
-
-function money(amount: number | null) {
-  return amount == null ? "—" : `€${amount}`
-}
-
-function badgeFor(outcome: string) {
-  if (outcome === "block" || outcome === "invalid") return "destructive" as const
-  if (outcome === "hold") return "secondary" as const
-  if (outcome === "pay" || outcome === "release") return "default" as const
-  return "outline" as const
 }
