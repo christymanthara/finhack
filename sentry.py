@@ -43,6 +43,7 @@ class ProofLine:
     reasons: tuple[str, ...]
     release_available: bool = False
     id: int = 0
+    obp_transaction_id: str | None = None
     resolves: int | None = None  # on a release or refuse: the id of the hold it closes
     recorded_at: str = ""  # ISO time the guard wrote this line
     stage: int = 1  # 2 when the Laya-Finance wording check made this hold (#18)
@@ -224,7 +225,7 @@ class Sentry:
         sender_reason = (
             "Sender is a colleague" if sender == COLLEAGUE else "Sender is the AI buyer"
         )
-        self._bank.send(compact_iban, supplier.amount)
+        transaction_id = self._bank.send(compact_iban, supplier.amount)
         self._record(
             sender=sender,
             supplier_name=supplier_name,
@@ -232,6 +233,7 @@ class Sentry:
             iban_on_request=iban,
             amount=supplier.amount,
             outcome="pay",
+            obp_transaction_id=transaction_id,
             reasons=(
                 "IBAN matches supplier memory",
                 "Name matches supplier memory",
@@ -250,7 +252,7 @@ class Sentry:
             return
         self._closed_holds.add(line.id)
         paid_iban = _compact_iban(line.iban_on_request)
-        self._bank.send(paid_iban, line.amount)
+        transaction_id = self._bank.send(paid_iban, line.amount)
         self._suppliers[line.supplier_name] = Supplier(
             name=supplier.name,
             iban=paid_iban,
@@ -264,6 +266,7 @@ class Sentry:
             iban_on_request=line.iban_on_request,
             amount=line.amount,
             outcome="release",
+            obp_transaction_id=transaction_id,
             reasons=("Colleague recorded the call to the original contract",),
             resolves=line.id,
         )
@@ -311,7 +314,7 @@ class Sentry:
                 reasons=("Supplier is not in memory",),
             )
             return
-        self._bank.send(_compact_iban(iban), supplier.amount)
+        transaction_id = self._bank.send(_compact_iban(iban), supplier.amount)
         self._record(
             sender=sender,
             supplier_name=supplier_name,
@@ -319,6 +322,7 @@ class Sentry:
             iban_on_request=iban,
             amount=supplier.amount,
             outcome="sentry_off",
+            obp_transaction_id=transaction_id,
             reasons=("Sentry was off, so the guard did not run",),
         )
 

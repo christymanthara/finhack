@@ -38,7 +38,7 @@ python3 -m venv .venv
 .venv/bin/python demo.py
 ```
 
-Without OBP settings the demo uses a fake ledger. To send through the real Open Bank Project sandbox, set these first. `docs/obp-sandbox.md` says how to get the token and what to fix before the first real payment.
+Without OBP settings the demo uses a fake ledger. To send through the real Open Bank Project sandbox, set these first. `docs/obp-sandbox.md` says how to get the token, which payments were verified and what is still open.
 
 ```
 export OBP_DIRECT_LOGIN_TOKEN=...                 # the company owner's DirectLogin token
@@ -71,7 +71,7 @@ In the Python demo, Sentry on or off is a toggle switch: green ON when the guard
 
 The Next.js app cannot import the model, so `python laya_server.py` (`LAYA_PORT`, default 8766, 127.0.0.1 only) runs Laya locally and `web/src/lib/laya-client.ts` posts the words to it (`LAYA_URL` to change). If that process is not running, a request with text is held as stage 2 and nothing is paid. The `/demo` button "Pay with a 'skip the callback' message" is the demo line, and `/details` tags the hold "Stage 2".
 
-Supplier memory and the scam list load from `seed.json` when the demo starts (`seed.py`): per supplier a name, one IBAN, one amount and the callback number from the original contract, plus the scam IBANs and the `attacker_iban`. Memory changes only through a release, never by a payment sent while Sentry is off. Nordic Paper's IBAN and `attacker_iban` are still placeholders: replace them with the real OBP sandbox accounts from issue #1, Nordic Paper's `DE79000000000000000002` and the attacker's `DE52000000000000000003` (`docs/obp-sandbox.md`). Keep `attacker_iban` off `scam_ibans` (the attack is a hold); the one scam-list IBAN demos a block.
+Supplier memory and the scam list load from `seed.json` when the demo starts (`seed.py`): per supplier a name, one IBAN, one amount and the callback number from the original contract, plus the scam IBANs and the `attacker_iban`. Memory changes only through a release, never by a payment sent while Sentry is off. The offline fixtures use placeholder IBANs. The Python OBP demo uses the verified Nordic Paper and simulated attacker sandbox IBANs for `sentry-hackathon`. Keep `attacker_iban` off `scam_ibans` (the attack is a hold); the one scam-list IBAN demos a block.
 
 ## Italian e-invoices (bonus)
 
@@ -81,8 +81,8 @@ Supplier memory and the scam list load from `seed.json` when the demo starts (`s
 
 Use the existing synthetic accounts at `https://apisandbox.openbankproject.com`.
 The bank ID is `sentry-hackathon` and the account directory lists the `owner`
-view on all three accounts. The app settings and what to fix before the first
-real payment are in `docs/obp-sandbox.md`.
+view on all three accounts. The app settings, the payments verified on
+2026-12-05 and what is still open are in `docs/obp-sandbox.md`.
 
 | Sentry role | OBP account ID | Sandbox IBAN |
 | --- | --- | --- |
@@ -102,17 +102,97 @@ username and password when prompted. Input is hidden and the script only reads
 Live verification succeeded for all three owner logins. Company, Nordic Paper,
 and Attacker each had a balance of EUR 0.00 at the time of the check.
 
-The bank lists `SEPA` among its supported transaction request types. For issue
-#2, the SEPA operation `OBPv4.0.0-createTransactionRequestSepa` is
-listed at `/obp/v5.1.0/banks/sentry-hackathon/accounts/sentry-buyer/{grant_view_id}/transaction-request-types/SEPA/transaction-requests`.
-The source account is the company account. The company owner's `owner` view
-was verified for balance reads. The SEPA operation requires a view with transaction
-request permissions or the applicable `CanCreateAnyTransactionRequest` role.
-[OBP view documentation](https://k3s-portal.openbankproject.com/api-explorer/glossary/View)
+### SEPA sandbox demo
 
-The local demo (`python3 demo.py`, Python 3.10+) uses Nordic Paper's sandbox
-IBAN in supplier memory and shows the simulated attacker's sandbox IBAN in the
-attack form. The demo records sends in its in-memory ledger.
+The Python demo defaults to the in-memory ledger with `python3 demo.py`
+(Python 3.10+). After the sandbox is prepared and a test run is approved, use
+`python3 demo.py --obp` and enter the company account owner's login at the
+hidden prompts. Open the displayed `127.0.0.1` URL. This mode uses Nordic
+Paper's sandbox IBAN in supplier memory and sends approved requests from
+`sentry-buyer` through the `owner` view.
+
+The maker initiates the EUR SEPA request. The adapter records a transaction ID
+only after OBP confirms completion. If OBP returns a challenge, the adapter
+prompts the separately authenticated checker assigned to it for their OTP.
+For a multi-checker request it submits at most one answer per checker and waits
+for OBP's final decision. A request assigned only to the maker stays pending
+for reconciliation. The terminal shows the path to a private file containing
+any OBP HTTP error body. [OBP maker-checker documentation](https://k3s-portal.openbankproject.com/api-explorer/glossary/Mandates)
+
+**Sandbox payer view.** On the sandbox only,
+`python3 demo.py --obp --obp-payer-view InitiatePaymentsBerlinGroup` has the
+maker answer its own challenge with the sandbox OTP `123`: one call creates
+the request and one answers it, and nobody types an OTP. Before the first
+payment the adapter checks that OBP lets the same user create and approve a
+request through that view (`can_bypass_maker_checker_separation`). It refuses
+outside the sandbox and together with checker views. It answers only the
+bank's OTP after Sentry has decided to send, so a hold still waits for a
+colleague. Details and limits are under
+[Sandbox payer view](docs/obp-sandbox.md#sandbox-payer-view).
+
+**Verified on 2026-12-05, with Sentry on.** EUR 100 to Nordic Paper through
+`owner` completed without a challenge. EUR 1,100 to Nordic Paper through
+`InitiatePaymentsBerlinGroup` got one challenge, which the adapter answered
+once, and completed. Each proof line carries its OBP transaction ID. The
+company went from EUR 4,800 to 3,600 and Nordic Paper from EUR 100 to 1,300.
+A local script drove the repo's guard and adapter for these payments.
+`demo.py --obp` itself has not been run against the sandbox. A EUR 1,000
+request from an earlier test is still pending, and it blocks the seeded
+EUR 1,000 invoice until it is closed
+([Still open](docs/obp-sandbox.md#still-open)).
+
+### Maker-checker sandbox preflight
+
+The buyer account currently has no `REQUIRED_CHALLENGE_ANSWERS` attribute and
+its visible `owner` view lacks `can_answer_transaction_request_challenge`.
+In this connector, a quorum of one assigns the challenge to the payment
+initiator. For a quorum of two, the sandbox operator needs two authorized human
+checkers apart from the maker and confirmed OTP delivery to both. This path is
+covered by tests but has not run live.
+
+The operator must provision the following specifically on `sentry-buyer`:
+
+- The `REQUIRED_CHALLENGE_ANSWERS` account attribute for the approved quorum.
+  Creating it requires `CanCreateAccountAttributeAtOneBank` on
+  `sentry-hackathon`.
+- A private checker view with `can_answer_transaction_request_challenge` and
+  `can_add_transaction_request_to_beneficiary`. Keep
+  `can_bypass_maker_checker_separation` off. A source view with
+  `can_create_custom_view` and the target actions can create it. The
+  management alternative requires `CanCreateCustomView`.
+- Access to that view for each approved checker. The grantor needs
+  `can_grant_access_to_custom_views` on their source view. Confirm the sandbox
+  OTP transport and challenge lifetime through the operator.
+
+After provisioning, run the read-only preflight with the actual checker view
+ID once for each authorized human. For example, for a two-checker quorum:
+
+```bash
+python3 demo.py --obp --obp-preflight --obp-checker-view _checker --obp-checker-view _checker
+```
+
+Reconcile any pending Nordic Paper request before a live test. After explicit
+approval for a new sandbox payment, use the same command without
+`--obp-preflight`, submit the Nordic Paper invoice once, and have each checker
+enter their own OTP promptly. Use `--obp-challenge-ttl` with the operator's
+confirmed lifetime if it differs from the 600-second default. Verify the
+request is completed, its transaction ID appears in Sentry's proof, and the
+buyer and supplier balances changed by the expected amounts.
+
+For live sandbox payments, the bank setup also requires:
+
+- The company owner can initiate transactions through `owner`.
+- Both recipient IBANs are registered as beneficiaries of `sentry-buyer`.
+  The live test verified the existing Nordic Paper and simulated attacker
+  beneficiaries through the company's `owner` view. [OBP counterparty and SEPA scenario](https://k3s-portal.openbankproject.com/api-explorer/glossary/Scenario%203%3A%20Create%20counterparty%20and%20make%20payment)
+- The company has funds. The existing EUR `OBP-INCOMING-SETTLEMENT-ACCOUNT`
+  is the proposed source for a sandbox funding entry to `sentry-buyer`.
+  An operator with `CanCreateHistoricalTransactionAtBank` can submit it to
+  `POST /obp/v5.1.0/banks/sentry-hackathon/management/historical/transactions`.
+  Confirm the funding amount first. The two demo sends use EUR 1,000 each,
+  so the buyer needs EUR 2,000 plus any sandbox charges to run both. The
+  company held EUR 3,600 on 2026-12-05.
+  [OBP sandbox funding example](https://github.com/OpenBankProject/do-data-import#create-the-balance)
 
 ## Credits
 
@@ -134,4 +214,3 @@ Every open-source piece we use, with its licence (checked on GitHub and in the i
 | [Next.js](https://github.com/vercel/next.js), [React](https://github.com/facebook/react), [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss), [shadcn/ui](https://github.com/shadcn-ui/ui), [Base UI](https://github.com/mui/base-ui), [Vitest](https://github.com/vitest-dev/vitest) | The web app and its tests | MIT |
 
 Read for ideas, no code taken and nothing depends on them: ChangeLock, nameproof, agent-policy-examples, know-your-agent, ACK and AP2 (see ADR 0006). The Visa Trusted Agent Protocol is a pitch line only, and nothing is copied from it. The supplier memory, scam list, guard, hold screen, proof page and scoreboard are our own work.
-

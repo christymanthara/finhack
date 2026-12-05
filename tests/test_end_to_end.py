@@ -24,6 +24,8 @@ class FakeObp:
 
     def __call__(self, method, path, body):
         self.calls.append((method, path, body))
+        if method == "GET" and path.endswith("/transaction-requests"):
+            return 200, {"transaction_requests": []}
         if method == "GET":
             return 200, {"balance": {"currency": "EUR", "amount": str(self.balance)}}
         if self._fail_status:
@@ -31,12 +33,12 @@ class FakeObp:
         if path.endswith("/challenge"):
             assert body["answer"] == "123"
             self.balance -= float(self._pending)
-            return 200, {"status": "COMPLETED"}
+            return 200, {"status": "COMPLETED", "transaction_ids": ["challenge-transfer"]}
         if self._challenge:
             self._pending = body["value"]["amount"]
             return 201, {"id": "tr-1", "status": "INITIATED", "challenge": {"id": "c-1"}}
         self.balance -= float(body["value"]["amount"])
-        return 201, {"id": "tr-1", "status": "COMPLETED"}
+        return 201, {"id": "tr-1", "status": "COMPLETED", "transaction_ids": ["supplier-transfer"]}
 
 
 def build(obp):
@@ -56,7 +58,8 @@ def test_a_normal_invoice_is_paid_and_the_obp_balance_changes():
     buyer.pay_invoice(SAMPLES / "nordic_paper_normal.pdf")
 
     assert sentry.proof()[-1].outcome == "pay"
-    method, path, body = obp.calls[0]
+    assert sentry.proof()[-1].obp_transaction_id == "supplier-transfer"
+    method, path, body = next(call for call in obp.calls if call[0] == "POST")
     assert method == "POST" and path.endswith("/transaction-request-types/SEPA/transaction-requests")
     assert body["to"] == {"iban": NORDIC_IBAN}
     assert body["value"] == {"currency": "EUR", "amount": "1000.00"}
@@ -90,15 +93,17 @@ def test_every_step_is_on_the_proof_page():
     assert bank.sent == [(NORDIC_IBAN, 1000), (ATTACK_IBAN, 1000)]
 
 
-def test_the_sandbox_challenge_is_answered():
+def test_token_only_adapter_leaves_the_sandbox_challenge_pending():
     obp = FakeObp(challenge=True)
     sentry, bank, buyer = build(obp)
 
-    buyer.pay_invoice(SAMPLES / "nordic_paper_normal.pdf")
+    with pytest.raises(ObpError, match="no challenge for a signed-in checker"):
+        buyer.pay_invoice(SAMPLES / "nordic_paper_normal.pdf")
 
-    assert obp.calls[1][1].endswith("/tr-1/challenge")
-    assert bank.sent == [(NORDIC_IBAN, 1000)]
-    assert bank.balance() == ("EUR", 9000.0)
+    assert len([call for call in obp.calls if call[0] == "POST"]) == 1
+    assert not bank.sent
+    assert not sentry.proof()
+    assert bank.balance() == ("EUR", 10000.0)
 
 
 def test_a_refused_payment_raises_and_is_not_recorded_as_sent():

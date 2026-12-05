@@ -1,101 +1,80 @@
-"""The bank adapter: send(iban, amount) through Open Bank Project (ADR 0005).
+"""Compatibility entry point for the Python demo's configured OBP session.
 
-The guard decides first; this only runs after a pay, a payment while Sentry is
-off, or a release. It creates a SEPA transaction request from the company
-account to the IBAN and answers the sandbox challenge with the documented 123.
+The SEPA adapter and maker-checker rules live in obp.ObpBank. The token-only
+entry point can send an unchallenged payment and leaves challenges pending.
 """
 
 import json
 import os
-import urllib.error
-import urllib.request
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, build_opener
 
-DEFAULT_BASE_URL = "https://apisandbox.openbankproject.com"
-API = "/obp/v5.1.0"
-SANDBOX_CHALLENGE_ANSWER = "123"
-
-
-class ObpError(Exception):
-    pass
+from obp import (
+    BASE_URL, OBP_REQUEST_TIMEOUT, NoRedirects, ObpBank as SepaBank, ObpError,
+    ObpHttpError, header_value,
+)
 
 
-class ObpBank:
-    def __init__(self, request, bank_id, account_id, view_id="owner", currency="EUR"):
-        """request(method, path, body|None) -> (status_code, parsed_json_or_text)"""
-        self._request = request
-        self._base = f"{API}/banks/{bank_id}/accounts/{account_id}"
-        self._view_id = view_id
-        self._currency = currency
-        self.sent = []
+class ObpBank(SepaBank):
+    def __init__(self, request, bank_id, account_id, view_id="owner", currency="EUR",
+                 supplier_name="Sentry payment"):
+        """Accept the existing request(method, path, body) transport."""
+        self._legacy_request = request
+        super().__init__(None, "", supplier_name, bank_id=bank_id, account_id=account_id,
+                         view_id=view_id, currency=currency)
 
-    def send(self, iban, amount):
-        path = f"{self._base}/{self._view_id}/transaction-request-types/SEPA/transaction-requests"
-        body = {
-            "to": {"iban": iban},
-            "value": {"currency": self._currency, "amount": f"{amount:.2f}"},
-            "description": "Sentry payment",
-            "charge_policy": "SHARED",
-        }
-        status, data = self._request("POST", path, body)
-        if status not in (200, 201):
-            raise ObpError(f"OBP refused the payment ({status}): {data}")
-        challenge = data.get("challenge") if isinstance(data, dict) else None
-        if challenge and data.get("status") != "COMPLETED":
-            answer_path = f"{path}/{data['id']}/challenge"
-            status, data = self._request(
-                "POST", answer_path, {"id": challenge.get("id"), "answer": SANDBOX_CHALLENGE_ANSWER}
-            )
-            if status not in (200, 201):
-                raise ObpError(f"OBP rejected the challenge answer ({status}): {data}")
-        self.sent.append((iban, amount))
-
-    def balance(self):
-        """(currency, amount) of the company account, or None if it cannot be read."""
+    def _request(self, path, operation, authorization, method="GET", body=None):
         try:
-            status, data = self._request("GET", f"{self._base}/{self._view_id}/account", None)
-            if status == 200:
-                balance = data["balance"]
-                return balance["currency"], float(balance["amount"])
-        except Exception:
-            pass
-        return None
+            status, data = self._legacy_request(method, path, body)
+        except (URLError, OSError):
+            raise ObpError(f"{operation} could not reach the OBP sandbox.") from None
+        if not 200 <= status < 300:
+            if not isinstance(data, bytes):
+                data = (data if isinstance(data, str) else json.dumps(data)).encode("utf-8")
+            raise ObpHttpError(operation, status, data)
+        if not isinstance(data, dict):
+            raise ObpError(f"{operation} returned invalid JSON.")
+        return data
 
 
 def direct_login_request(base_url, token):
+    opener = build_opener(NoRedirects())
+    authorization = "DirectLogin token=" + header_value(token, "DirectLogin token")
+
     def request(method, path, body):
-        http_request = urllib.request.Request(
+        http_request = Request(
             base_url.rstrip("/") + path,
-            data=None if body is None else json.dumps(body).encode(),
+            data=None if body is None else json.dumps(body).encode("utf-8"),
             headers={
+                "Accept": "application/json",
                 "Content-Type": "application/json",
-                "Authorization": f'DirectLogin token="{token}"',
+                "Authorization": authorization,
             },
             method=method,
         )
         try:
-            with urllib.request.urlopen(http_request, timeout=15) as response:
-                status, text = response.status, response.read().decode()
-        except urllib.error.HTTPError as error:
-            status, text = error.code, error.read().decode()
+            with opener.open(http_request, timeout=OBP_REQUEST_TIMEOUT) as response:
+                status, raw = response.status, response.read()
+        except HTTPError as error:
+            with error:
+                return error.code, error.read()
         try:
-            return status, json.loads(text)
+            return status, json.loads(raw)
         except ValueError:
-            return status, text
+            return status, raw
 
     return request
 
 
-def from_env():
-    """An ObpBank from the OBP_* variables, or None when they are not all set."""
+def from_env(supplier_name="Sentry payment"):
+    """Build the existing token-only adapter from the local OBP settings."""
     token = os.environ.get("OBP_DIRECT_LOGIN_TOKEN")
     bank_id = os.environ.get("OBP_BANK_ID")
     account_id = os.environ.get("OBP_ACCOUNT_ID")
     if not (token and bank_id and account_id):
         return None
-    base_url = os.environ.get("OBP_BASE_URL", DEFAULT_BASE_URL)
     return ObpBank(
-        direct_login_request(base_url, token),
-        bank_id,
-        account_id,
-        os.environ.get("OBP_VIEW_ID", "owner"),
+        direct_login_request(os.environ.get("OBP_BASE_URL", BASE_URL), token),
+        bank_id, account_id, os.environ.get("OBP_VIEW_ID", "owner"),
+        supplier_name=supplier_name,
     )
