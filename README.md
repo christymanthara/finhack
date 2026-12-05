@@ -33,18 +33,20 @@ hidden prompts. Open the displayed `127.0.0.1` URL. This mode uses Nordic
 Paper's sandbox IBAN in supplier memory and sends approved requests from
 `sentry-buyer` through the `owner` view.
 
-The adapter sends EUR SEPA requests, answers the single dummy sandbox challenge
-when required, and records the completed transaction ID on the proof line.
-After a connection failure, check the company's transaction history before
-retrying a payment. [OBP transaction request documentation](https://k3s-portal.openbankproject.com/api-explorer/glossary/Transaction-Request-Introduction)
+The adapter sends EUR SEPA requests and records the completed transaction ID
+on the proof line. It uses a single DirectLogin session. When OBP requires
+maker-checker separation, the maker's session cannot approve the challenge.
+OBP rejected that approval in the live test with `OBP-30279`, leaving the
+request pending. An authorized checker must use a separate login to act on the
+existing request. Check the request status and the company's transaction history
+before retrying a payment. [OBP maker-checker documentation](https://k3s-portal.openbankproject.com/api-explorer/glossary/Mandates)
 
 Before a live sandbox test, verify the following:
 
 - The company owner can initiate transactions through `owner`.
-- Both recipient IBANs are registered as beneficiaries of `sentry-buyer`. The
-  sandbox counterparty lookup returned an empty list for the company's
-  `owner` view. Link the existing Nordic Paper and simulated attacker
-  accounts to that view before testing. [OBP counterparty and SEPA scenario](https://k3s-portal.openbankproject.com/api-explorer/glossary/Scenario%203%3A%20Create%20counterparty%20and%20make%20payment)
+- Both recipient IBANs are registered as beneficiaries of `sentry-buyer`.
+  The live test verified the existing Nordic Paper and simulated attacker
+  beneficiaries through the company's `owner` view. [OBP counterparty and SEPA scenario](https://k3s-portal.openbankproject.com/api-explorer/glossary/Scenario%203%3A%20Create%20counterparty%20and%20make%20payment)
 - The company has funds. The existing EUR `OBP-INCOMING-SETTLEMENT-ACCOUNT`
   is the proposed source for a sandbox funding entry to `sentry-buyer`.
   An operator with `CanCreateHistoricalTransactionAtBank` can submit it to
