@@ -71,6 +71,13 @@ export class Sentry {
     return this.on
   }
 
+  /** Clears the proof page and switches Sentry back on, for a fresh demo run. */
+  reset() {
+    this.on = true
+    this.lines.length = 0
+    this.closedHolds.clear()
+  }
+
   supplier(name: string) {
     return this.suppliers.get(name)
   }

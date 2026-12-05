@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { connection } from "next/server"
+import { FileField } from "@/components/file-field"
 import { IbanField } from "@/components/iban-field"
 import { HeroOrbs } from "@/components/landing/hero-orbs"
 import {
@@ -7,10 +8,11 @@ import {
   refuseHold,
   releaseHold,
   setSentry,
+  startOver,
   submitAttack,
   uploadInvoice,
 } from "@/app/actions"
-import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen, lastInvoice } from "@/lib/demo"
+import { ATTACK_IBAN, NORDIC, bank, guard, holdIsOpen, lastAction, lastInvoice } from "@/lib/demo"
 import { formatEuro, groupIban } from "@/lib/format"
 import type { ProofLine } from "@/lib/sentry"
 
@@ -48,6 +50,12 @@ async function Demo() {
   const memory = guard.supplier(NORDIC)
   const proof = guard.proof()
   const holds = proof.filter(holdIsOpen)
+  const last = lastAction.get()
+  const lastLine = last?.lineId ? proof.find((line) => line.id === last.lineId) : undefined
+  // money that reached an IBAN other than the one in supplier memory
+  const known = memory ? compact(memory.iban) : ""
+  const lost = bank.sent.filter((p) => compact(p.iban) !== known).reduce((sum, p) => sum + p.amount, 0)
+  const fresh = on && proof.length === 0 && bank.sent.length === 0
 
   return (
     <main className={`demo relative isolate flex flex-1 flex-col ${on ? "" : "demo--off"}`}>
@@ -63,7 +71,17 @@ async function Demo() {
           </div>
         </header>
 
-        <Guide steps={guideSteps(proof)} />
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-ink-2">Three steps, in order. Each result shows under its button.</p>
+            <form action={startOver}>
+              <button type="submit" className="btn btn--ghost btn--sm" disabled={fresh}>
+                Start over
+              </button>
+            </form>
+          </div>
+          <Guide steps={guideSteps(proof)} />
+        </div>
 
         <section
           id="sentry-switch"
@@ -100,30 +118,70 @@ async function Demo() {
           </div>
         </dl>
 
+        {lost > 0 ? (
+          <section aria-label="Money lost" role="status" className="loss enter flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-8">
+            <p className="num font-display text-5xl font-medium text-error sm:text-6xl">{formatEuro(lost)}</p>
+            <p className="flex flex-col gap-1 text-ink-2">
+              <span>went to an IBAN that is not in supplier memory. The money is gone.</span>
+              <a href="#money" className="link w-fit">See money sent</a>
+            </p>
+          </section>
+        ) : null}
+
+        {memory ? (
+          <section aria-labelledby="memory" className="reveal flex flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <h2 id="memory" className="text-2xl">Supplier memory</h2>
+              <p className="text-muted">What the guard already knows about Nordic Paper.</p>
+            </div>
+            <dl className="grid gap-x-8 gap-y-4 border-y border-rule py-5 sm:grid-cols-2 lg:grid-cols-[auto_minmax(0,1.6fr)_auto_auto]">
+              <Fact label="Supplier">{memory.name}</Fact>
+              <Fact label="IBAN">
+                <span className="num">{groupIban(memory.iban)}</span>
+              </Fact>
+              <Fact label="Amount">
+                <span className="num">{formatEuro(memory.amount)}</span>
+              </Fact>
+              <Fact label="Callback">
+                <a href={`tel:${memory.callbackNumber.replace(/\s+/g, "")}`} className="link num">
+                  {memory.callbackNumber}
+                </a>
+              </Fact>
+            </dl>
+          </section>
+        ) : null}
+
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <section aria-labelledby="ai-buyer" className="reveal panel flex flex-col gap-6">
             <div className="flex flex-col gap-2">
               <h2 id="ai-buyer" className="text-2xl">AI buyer</h2>
               <p className="text-muted">
-                Reads a PDF or photo. The name and IBAN go to the guard. The amount is shown only:
-                the guard pays the amount in supplier memory.
+                Pays Nordic Paper&apos;s usual invoice. The guard checks the name and IBAN, then pays
+                the amount in supplier memory.
               </p>
             </div>
-            <form action={uploadInvoice} className="flex flex-col gap-3">
-              <label htmlFor="invoice" className="text-sm text-ink-2">
-                Upload invoice
-              </label>
-              <input id="invoice" name="invoice" type="file" accept=".pdf,image/*" className="field field--file" />
-              <button type="submit" className="btn btn--ghost self-start">
-                Upload invoice
-              </button>
-            </form>
-            <InvoiceResult />
-            <form action={paySeeded} className="border-t border-rule pt-6">
+            <form action={paySeeded}>
               <button type="submit" className="btn">
                 Pay Nordic Paper
               </button>
             </form>
+            {last?.panel === "pay" ? <ActionResult line={lastLine} /> : null}
+            <form action={uploadInvoice} className="flex flex-col gap-4 border-t border-rule pt-6">
+              <div className="flex flex-col gap-1">
+                <h3 className="font-body text-base font-medium text-ink">Or upload an invoice</h3>
+                <p className="text-sm text-muted">
+                  A PDF or photo. The AI buyer reads the supplier and IBAN from it.
+                </p>
+              </div>
+              <FileField id="invoice" name="invoice" accept=".pdf,image/*" />
+              <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">
+                <span className="text-muted">Sample invoices:</span>
+                <a href="/samples/nordic_paper_normal.pdf" download className="link">Honest</a>
+                <a href="/samples/nordic_paper_new_iban.pdf" download className="link">New IBAN</a>
+                <a href="/samples/nordic_paper_invalid_iban.pdf" download className="link">Broken IBAN</a>
+              </p>
+            </form>
+            {last?.panel === "upload" ? <InvoiceResult /> : null}
           </section>
 
           <section aria-labelledby="attack" className="reveal panel panel--attack flex flex-col gap-6">
@@ -133,8 +191,8 @@ async function Demo() {
                 <span className="tag tag--open">Unknown sender</span>
               </div>
               <p className="text-muted">
-                Unknown sender. The name must match exactly. The attacker&apos;s account is fixed so
-                the payment only goes between the two intended parties.
+                You are the scammer: Nordic Paper&apos;s exact name with a new IBAN. The IBAN is one
+                fixed test account, so the money cannot go anywhere else.
               </p>
             </div>
             <form action={submitAttack} className="flex flex-col gap-4">
@@ -155,28 +213,10 @@ async function Demo() {
               </div>
               <IbanField defaultValue={ATTACK_IBAN} readOnly submitLabel="Submit attack" />
             </form>
+            {last?.panel === "attack" ? <ActionResult line={lastLine} /> : null}
           </section>
         </div>
 
-        {memory ? (
-          <section aria-labelledby="memory" className="reveal flex flex-col gap-4">
-            <h2 id="memory" className="text-2xl">Supplier memory</h2>
-            <dl className="divide-y divide-rule border-y border-rule">
-              <Row label="Supplier">{memory.name}</Row>
-              <Row label="IBAN">
-                <span className="num">{groupIban(memory.iban)}</span>
-              </Row>
-              <Row label="Amount">
-                <span className="num">{formatEuro(memory.amount)}</span>
-              </Row>
-              <Row label="Callback">
-                <a href={`tel:${memory.callbackNumber.replace(/\s+/g, "")}`} className="link num">
-                  {memory.callbackNumber}
-                </a>
-              </Row>
-            </dl>
-          </section>
-        ) : null}
 
         <section aria-labelledby="on-hold" className="reveal flex flex-col gap-4">
           <div className="flex items-baseline gap-3">
@@ -215,7 +255,14 @@ async function Demo() {
             <ul className="divide-y divide-rule border-y border-rule">
               {bank.sent.map((payment, index) => (
                 <li key={`${payment.iban}-${index}`} className="enter flex flex-wrap items-baseline justify-between gap-3 py-3">
-                  <span className="num">{groupIban(payment.iban)}</span>
+                  <span className="flex flex-wrap items-baseline gap-3">
+                    <span className="num">{groupIban(payment.iban)}</span>
+                    {compact(payment.iban) === known ? (
+                      <span className="text-sm text-muted">{NORDIC}</span>
+                    ) : (
+                      <span className="tag tag--stop">Not in supplier memory</span>
+                    )}
+                  </span>
                   <span className="num font-medium">{formatEuro(payment.amount)}</span>
                 </li>
               ))}
@@ -275,7 +322,7 @@ function Guide({ steps }: { steps: Step[] }) {
                   <span className="font-medium text-ink">{step.title}</span>
                   {step.done ? <span className="sr-only">(done)</span> : null}
                 </span>
-                <span className="text-sm text-muted">{step.text}</span>
+                <span className="text-sm text-ink-2">{step.text}</span>
               </a>
             </li>
           )
@@ -283,10 +330,57 @@ function Guide({ steps }: { steps: Step[] }) {
       </ol>
       {current === -1 ? (
         <p className="guide-done mt-4 text-ink-2">
-          That is the whole demo: with Sentry the scam is held, without it the money is gone.
+          That is the whole demo: with Sentry the scam is held, without it the money is gone. Press
+          Start over to run it again.
         </p>
       ) : null}
     </nav>
+  )
+}
+
+function compact(iban: string) {
+  return iban.replace(/\s+/g, "").toUpperCase()
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}
+
+// What the button just pressed did, in one line, right under it
+const results: Record<string, (line: ProofLine) => string> = {
+  pay: (l) => `Paid ${formatEuro(l.amount)} to the IBAN in supplier memory.`,
+  release: (l) => `Released: ${formatEuro(l.amount)} paid after the call.`,
+  hold: () => "Held before any money moved. A colleague must call the supplier.",
+  block: () => "Blocked: this IBAN is a known scam account. No money moved.",
+  invalid: (l) => `Rejected before the guard: ${l.reasons[0] ?? "the IBAN is not valid"}.`,
+  no_supplier: () => "Held: this supplier is not in memory.",
+  sentry_off: (l) => `Sent ${formatEuro(l.amount)} to the new IBAN. Sentry was off, so nothing checked it.`,
+}
+
+function ActionResult({ line }: { line: ProofLine | undefined }) {
+  if (!line) return null
+  const text = results[line.outcome]?.(line) ?? line.reasons[0] ?? ""
+  const isHold = line.outcome === "hold" || line.outcome === "no_supplier"
+  return (
+    <div role="status" className="action-result enter flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Outcome outcome={line.outcome} />
+        <span className="num text-sm text-muted">#{String(line.id).padStart(3, "0")}</span>
+      </div>
+      <p className="text-ink-2">{text}</p>
+      {isHold ? (
+        <a href="#on-hold" className="link w-fit">Open the hold</a>
+      ) : line.outcome === "sentry_off" ? (
+        <a href="#money" className="link w-fit">See money sent</a>
+      ) : (
+        <a href="#proof" className="link w-fit">See the proof page</a>
+      )}
+    </div>
   )
 }
 
@@ -344,6 +438,9 @@ function InvoiceResult() {
       ) : (
         <p className="text-ink-2">{invoice.error}</p>
       )}
+      {invoice.ok && outcome === "hold" ? (
+        <a href="#on-hold" className="link w-fit">Open the hold</a>
+      ) : null}
     </article>
   )
 }

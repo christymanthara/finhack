@@ -18,12 +18,17 @@ export class Ledger {
   send(iban: string, amount: number) {
     this.sent.push({ iban, amount })
   }
+
+  reset() {
+    this.sent.length = 0
+  }
 }
 
 const globalDemo = globalThis as unknown as {
   bank?: Ledger
   guard?: Sentry
   lastInvoice?: LastInvoice
+  lastAction?: LastAction
 }
 
 export type LastInvoice = { filename: string; invoice: InvoiceRead; outcome: string }
@@ -32,6 +37,17 @@ export const lastInvoice = {
   get: () => globalDemo.lastInvoice,
   set: (value: LastInvoice) => {
     globalDemo.lastInvoice = value
+  },
+}
+
+// The button pressed last, so its result is shown right under it: the pay
+// button, the invoice upload or the attack, with the proof line it made.
+export type LastAction = { panel: "pay" | "upload" | "attack"; lineId?: number }
+
+export const lastAction = {
+  get: () => globalDemo.lastAction,
+  set: (value: LastAction | undefined) => {
+    globalDemo.lastAction = value
   },
 }
 
@@ -67,4 +83,12 @@ export function holdIsOpen(line: ProofLine) {
       later.ibanOnRequest === line.ibanOnRequest &&
       (later.outcome === "release" || later.outcome === "refuse"),
   )
+}
+
+/** Start the demo over: empty proof page and ledger, Sentry on. */
+export function resetDemo() {
+  guard.reset()
+  bank.reset()
+  globalDemo.lastInvoice = undefined
+  globalDemo.lastAction = undefined
 }

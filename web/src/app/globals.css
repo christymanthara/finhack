@@ -102,6 +102,7 @@
 .btn:active { transform: translateY(1px); }
 .btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .btn:disabled, .btn[aria-busy="true"] { background: var(--color-paper-3); color: var(--color-muted); box-shadow: none; cursor: progress; }
+.btn:disabled { cursor: not-allowed; }
 .btn--ghost { background: color-mix(in oklab, var(--color-light) 6%, transparent); color: var(--color-ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-light) 14%, transparent); }
 .btn--ghost:hover { background: color-mix(in oklab, var(--color-light) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-light) 22%, transparent); }
 .btn--sm { min-height: 44px; padding: 0 var(--space-md); }
@@ -155,6 +156,13 @@
 .panel--attack { border-color: color-mix(in oklab, var(--color-accent-2) 35%, var(--color-rule)); }
 .tag { display: inline-flex; align-items: center; min-height: 26px; padding: 0 var(--space-sm); border: 1px solid var(--color-rule); border-radius: var(--radius-pill); color: var(--color-ink-2); font-size: var(--text-sm); white-space: nowrap; }
 .tag--open { border-color: color-mix(in oklab, var(--color-accent-2) 45%, transparent); color: var(--color-accent-2); }
+.tag--stop { border-color: color-mix(in oklab, var(--color-error) 50%, transparent); color: var(--color-error); }
+/* the line under a demo button saying what it just did */
+.action-result { padding: var(--space-md); border-radius: var(--radius-inner); background: color-mix(in oklab, var(--color-paper-3) 60%, transparent); }
+/* money that left for an IBAN outside supplier memory */
+.loss { padding: var(--space-lg); border: 1px solid color-mix(in oklab, var(--color-error) 45%, var(--color-rule)); border-left-width: 4px; border-left-color: var(--color-error); border-radius: var(--radius-card); background: color-mix(in oklab, var(--color-error) 7%, var(--color-paper-2)); }
+/* the English file picker: the hidden native input still shows focus */
+.file-pick:has(input:focus-visible) label { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .field--file { padding: var(--space-sm) var(--space-md); min-height: 48px; color: var(--color-ink-2); }
 .field--file::file-selector-button { margin-right: var(--space-md); padding: var(--space-xs) var(--space-md); border: 0; border-radius: var(--radius-pill); background: var(--color-paper-3); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); cursor: pointer; }
 .field--fixed { border-style: dashed; color: var(--color-accent-2); }
