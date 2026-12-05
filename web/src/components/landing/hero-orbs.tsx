@@ -2,12 +2,33 @@
 
 import { useEffect, useRef } from "react"
 
-// A cluster of glossy spheres behind the hero's invoice card. They gather
-// toward one point and move away from the pointer. The one apricot sphere is
-// the held payment. Colours come from the CSS tokens. With reduced motion the
-// cluster settles once and stays still.
+// Glossy spheres across the hero. A cluster gathers behind the invoice card
+// (the apricot one is the held payment); smaller spheres drift around the
+// edges of the screen, above and below the text, never on it. Spheres move
+// away from the pointer, and as the page scrolls they scatter and rise.
+// Colours come from the CSS tokens. With reduced motion everything settles
+// once and stays still.
 
-type Ball = { r: number; p: [number, number, number]; v: [number, number, number] }
+type Ball = {
+  r: number
+  p: [number, number, number]
+  v: [number, number, number]
+  // a drifter has a home, as fractions of the visible width and height
+  home?: [number, number, number]
+  phase: number
+}
+
+// Homes kept clear of the text column. Wide: text sits at x -0.40..-0.02,
+// y -0.28..0.22. Narrow: text fills the top of the hero.
+const WIDE_HOMES: [number, number, number][] = [
+  [-0.44, 0.38, -1], [-0.27, 0.42, -2.5], [-0.1, 0.36, 0], [0.04, 0.44, -3],
+  [-0.46, -0.38, 0], [-0.3, -0.43, -2], [-0.12, -0.4, -1], [0.02, -0.2, -2],
+  [0.03, 0.12, -4], [0.47, -0.42, -1], [0.48, 0.1, -2], [-0.49, 0.02, -3],
+]
+const NARROW_HOMES: [number, number, number][] = [
+  [-0.56, 0.36, -3], [0.56, 0.44, -3], [0.55, 0.1, -2], [-0.55, -0.02, -2],
+  [-0.44, -0.24, -1], [0.46, -0.3, -2], [-0.38, -0.46, 0], [0.36, -0.46, -1],
+]
 
 function tokenColor(name: string): [number, number, number] {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -58,7 +79,10 @@ export function HeroOrbs() {
       const key = new THREE.DirectionalLight(0xffffff, 1.4)
       key.position.set(4, 8, 6)
       scene.add(key)
-      const rim = new THREE.DirectionalLight(new THREE.Color().setRGB(...tokenColor("--color-accent"), THREE.SRGBColorSpace), 2.2)
+      const rim = new THREE.DirectionalLight(
+        new THREE.Color().setRGB(...tokenColor("--color-accent"), THREE.SRGBColorSpace),
+        2.2,
+      )
       rim.position.set(-6, -2, -4)
       scene.add(rim)
 
@@ -76,25 +100,44 @@ export function HeroOrbs() {
       const apricot = mat(tokenColor("--color-accent-2"), 0.15, 0.05)
       const geo = new THREE.SphereGeometry(1, 64, 64)
 
-      const palette = [periwinkle, bone, slate, periwinkle, bone, periwinkle, slate, bone, periwinkle, bone, slate, periwinkle, bone, periwinkle, slate, bone, periwinkle, bone, slate, periwinkle, bone]
       let seed = 7
-      const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+      const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
       const balls: Ball[] = []
       const meshes: InstanceType<typeof THREE.Mesh>[] = []
-      const add = (material: InstanceType<typeof THREE.MeshPhysicalMaterial>, r: number) => {
+      const add = (
+        material: InstanceType<typeof THREE.MeshPhysicalMaterial>,
+        r: number,
+        home?: [number, number, number],
+      ) => {
         const m = new THREE.Mesh(geo, material)
         m.scale.setScalar(r)
         scene.add(m)
         meshes.push(m)
-        balls.push({ r, p: [(rand() - 0.5) * 10, (rand() - 0.5) * 8, (rand() - 0.5) * 3], v: [0, 0, 0] })
+        balls.push({
+          r,
+          p: [(rand() - 0.5) * 10, (rand() - 0.5) * 8, (rand() - 0.5) * 3],
+          v: [0, 0, 0],
+          home,
+          phase: rand() * Math.PI * 2,
+        })
       }
-      palette.forEach((m) => add(m, 0.35 + rand() * 0.8))
+
+      // the cluster behind the card
+      const cluster = [periwinkle, bone, slate, periwinkle, bone, periwinkle, slate, bone, periwinkle, bone, slate, periwinkle, bone, periwinkle, slate, bone]
+      cluster.forEach((m) => add(m, 0.35 + rand() * 0.8))
       add(apricot, 0.85)
+
+      // drifters across the rest of the screen
+      const wideAtStart = el.clientWidth >= 1024
+      const homes = wideAtStart ? WIDE_HOMES : NARROW_HOMES
+      const drifterMats = [bone, periwinkle, slate, bone, periwinkle, slate]
+      homes.forEach((h, i) => add(drifterMats[i % drifterMats.length], 0.22 + rand() * 0.42, h))
 
       const center = new THREE.Vector3()
       const pointer = new THREE.Vector3(999, 999, 0)
       let visibleW = 10
       let visibleH = 10
+      let scroll = 0
 
       const resize = () => {
         const w = el.clientWidth
@@ -119,18 +162,38 @@ export function HeroOrbs() {
         pointer.set(x * visibleW, -y * visibleH, 0)
       }
       const onLeave = () => pointer.set(999, 999, 0)
+      const onScroll = () => {
+        const h = el.clientHeight || 1
+        scroll = Math.min(Math.max(window.scrollY / h, 0), 1)
+      }
       if (!reduce) {
         window.addEventListener("pointermove", onPointer, { passive: true })
         document.addEventListener("pointerleave", onLeave)
+        window.addEventListener("scroll", onScroll, { passive: true })
       }
 
       const step = (t: number) => {
         const cx = center.x + Math.sin(t * 0.0003) * 0.4
-        const cy = center.y + Math.cos(t * 0.00025) * 0.3
+        const cy = center.y + Math.cos(t * 0.00025) * 0.3 + scroll * visibleH * 0.35
         for (const b of balls) {
-          b.v[0] += (cx - b.p[0]) * 0.0011
-          b.v[1] += (cy - b.p[1]) * 0.0011
-          b.v[2] += (center.z - b.p[2]) * 0.0016
+          if (b.home) {
+            // drifters float around their homes and rise faster than the page
+            const spread = 1 + scroll * 0.35
+            const hx = b.home[0] * visibleW * spread + Math.sin(t * 0.0004 + b.phase) * 0.35
+            const hy = b.home[1] * visibleH * spread + Math.cos(t * 0.00035 + b.phase) * 0.3 + scroll * visibleH * 0.6
+            b.v[0] += (hx - b.p[0]) * 0.002
+            b.v[1] += (hy - b.p[1]) * 0.002
+            b.v[2] += (b.home[2] - b.p[2]) * 0.002
+          } else {
+            b.v[0] += (cx - b.p[0]) * 0.0011
+            b.v[1] += (cy - b.p[1]) * 0.0011
+            b.v[2] += (center.z - b.p[2]) * 0.0016
+            // scrolling scatters the cluster outward
+            if (scroll > 0.01) {
+              b.v[0] += (b.p[0] - cx) * 0.003 * scroll
+              b.v[1] += (b.p[1] - cy) * 0.003 * scroll
+            }
+          }
           const dx = b.p[0] - pointer.x
           const dy = b.p[1] - pointer.y
           const d = Math.hypot(dx, dy)
@@ -199,6 +262,7 @@ export function HeroOrbs() {
         ro.disconnect()
         window.removeEventListener("pointermove", onPointer)
         document.removeEventListener("pointerleave", onLeave)
+        window.removeEventListener("scroll", onScroll)
         geo.dispose()
         ;[slate, periwinkle, bone, apricot].forEach((m) => m.dispose())
         envTex.dispose()
