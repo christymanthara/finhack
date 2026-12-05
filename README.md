@@ -63,7 +63,7 @@ npm test
 
 See `web/README.md` for its settings. It needs Node.js 22 or later.
 
-To turn Sentry on or off, or to release or refuse a hold, log in as a colleague at `/login`. The colleague password is printed in that terminal on the first page load, or set it with `COLLEAGUE_PASSWORD` (`docs/colleague-login.md`).
+In the Python demo, Sentry on or off is a toggle switch: green ON when the guard is checking payments, red OFF when it is not running. To turn Sentry on or off, or to release or refuse a hold, log in as a colleague at `/login`. The colleague password is printed in that terminal on the first page load, or set it with `COLLEAGUE_PASSWORD` (`docs/colleague-login.md`).
 
 ## Seed data
 

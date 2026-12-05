@@ -122,7 +122,12 @@ def page():
     invoice_box = _invoice_box()
     banner_box = _banner_html()
     label = "Sentry on" if GUARD.sentry_is_on() else "Sentry off"
-    switch = "Turn Sentry off" if GUARD.sentry_is_on() else "Turn Sentry on"
+    switch_note = (
+        "The guard is checking every payment. Click the switch to turn it off."
+        if GUARD.sentry_is_on()
+        else "The guard is not running: payments go straight through. Click the switch to turn it on."
+    )
+    aria_on = "true" if GUARD.sentry_is_on() else "false"
     switch_value = "0" if GUARD.sentry_is_on() else "1"
     memory_rows = "\n".join(
         f"<div class='line'><strong>{escape(s.name)}</strong> · €{s.amount}"
@@ -181,6 +186,13 @@ def page():
   .banner.danger {{ border-color: #b3261e; background: #fdeceb; }}
   .banner.warn {{ border-color: #a86400; background: #fff4e0; }}
   .banner.ok {{ border-color: #2e7d32; background: #eef7ee; }}
+  .toggle {{ position: relative; width: 92px; height: 40px; padding: 0; border-radius: 20px; background: #b3261e; color: #fff; display: block; transition: background .15s; }}
+  .toggle[aria-checked="true"] {{ background: #2e7d32; }}
+  .toggle-text {{ position: absolute; top: 0; line-height: 40px; font: 700 13px/40px system-ui, sans-serif; letter-spacing: .06em; right: 14px; }}
+  .toggle[aria-checked="true"] .toggle-text {{ right: auto; left: 14px; }}
+  .toggle-knob {{ position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 50%; background: #fff; transition: transform .15s; }}
+  .toggle[aria-checked="true"] .toggle-knob {{ transform: translateX(52px); }}
+  .toggle:focus-visible {{ outline: 3px solid #1c1915; outline-offset: 2px; }}
   .switch {{ display: flex; justify-content: space-between; align-items: center; gap: 12px; }}
   .line {{ border-top: 1px solid #eee6d8; padding: 10px 0; }}
   .outcome {{ font-variant: small-caps; letter-spacing: 0.04em; }}
@@ -203,10 +215,13 @@ def page():
     <div><strong>{board.attacks_blocked}</strong><span>Attacks blocked</span></div>
   </div>
   <section class="switch">
-    <div><strong>{escape(label)}</strong><div class="sub">Off means the guard does not run.</div></div>
+    <div><strong>{escape(label)}</strong><div class="sub">{escape(switch_note)}</div></div>
     <form method="post" action="/sentry">
       <input type="hidden" name="on" value="{switch_value}">
-      <button type="submit">{escape(switch)}</button>
+      <button type="submit" class="toggle" role="switch" aria-checked="{aria_on}" aria-label="Sentry guard">
+        <span class="toggle-text">{'ON' if GUARD.sentry_is_on() else 'OFF'}</span>
+        <span class="toggle-knob"></span>
+      </button>
     </form>
   </section>
   {banner_box}
