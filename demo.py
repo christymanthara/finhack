@@ -14,7 +14,8 @@ from email.policy import default as email_policy
 from pathlib import Path
 
 import obp_iban
-from invoice_reader import InvoiceRead, submit_invoice
+from ai_buyer import AiBuyer
+from invoice_reader import InvoiceRead
 from iban_rules import iban_format_table_json
 from sentry import AI_BUYER, COLLEAGUE, UNKNOWN, Sentry, Supplier
 
@@ -51,6 +52,7 @@ GUARD = Sentry(
     iban_directory=obp_iban.from_env(),
 )
 
+BUYER = AiBuyer(GUARD.submit)
 LAST_INVOICE = None  # what the last uploaded invoice was read as, shown on the page
 
 
@@ -313,7 +315,7 @@ class Handler(BaseHTTPRequestHandler):
                 path = Path(folder) / ("upload" + Path(filename).suffix.lower())
                 path.write_bytes(data)
                 before = len(GUARD.proof())
-                invoice = submit_invoice(GUARD, AI_BUYER, path)
+                invoice = BUYER.pay_invoice(path)
             proof = GUARD.proof()
             outcome = proof[-1].outcome if invoice.ok and len(proof) > before else ""
             LAST_INVOICE = (Path(filename).name, invoice, outcome)
