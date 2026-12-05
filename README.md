@@ -50,6 +50,8 @@ export ATTACKER_IBAN=DE52000000000000000003       # a real sandbox account, so b
 
 Flow: invoice file -> AI buyer (`ai_buyer.py`) -> `Sentry.submit` -> `obp_bank.py` SEPA send -> proof page.
 
+The AI buyer signs each request (`signing.py`, issues #3 and #38). The AI buyer card has two buttons that show a failed check: one changes the IBAN after signing, one replays the last signed request. Both are held as sender `unknown`, with the reason on the hold and the proof page. The **Money sent** list names the proof line, outcome and sender behind each payment, so a hold never looks like a payment.
+
 ## Run the web app
 
 ```
