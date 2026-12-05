@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { connection } from "next/server"
 import { IbanField } from "@/components/iban-field"
-import { StatusShield } from "@/components/demo/status-shield"
+import { HeroOrbs } from "@/components/landing/hero-orbs"
 import {
   paySeeded,
   refuseHold,
@@ -50,9 +50,10 @@ async function Demo() {
   const holds = proof.filter(holdIsOpen)
 
   return (
-    <main className={`demo flex flex-1 flex-col ${on ? "" : "demo--off"}`}>
+    <main className={`demo relative isolate flex flex-1 flex-col ${on ? "" : "demo--off"}`}>
+      <HeroOrbs backdrop alarm={!on} />
       <div className="container flex flex-col gap-10 py-10 lg:py-14">
-        <header className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+        <header className="py-6 lg:py-16">
           <div className="demo-intro flex flex-col gap-4">
             <h1 className="max-w-[16ch] text-[clamp(2.25rem,4vw,3.5rem)]">Try to scam the AI buyer.</h1>
             <p className="lead max-w-[46ch] text-ink-2">
@@ -60,7 +61,6 @@ async function Demo() {
               switch Sentry off and send it again.
             </p>
           </div>
-          <StatusShield on={on} />
         </header>
 
         <Guide steps={guideSteps(proof)} />
@@ -255,7 +255,7 @@ function guideSteps(proof: ProofLine[]): Step[] {
 function Guide({ steps }: { steps: Step[] }) {
   const current = steps.findIndex((s) => !s.done)
   return (
-    <nav aria-label="How to run the demo" className="reveal">
+    <nav aria-label="How to run the demo">
       <ol className="grid gap-px overflow-hidden rounded-[var(--radius-card)] border border-rule bg-rule md:grid-cols-3">
         {steps.map((step, i) => {
           const state = step.done ? "done" : i === current ? "now" : "later"

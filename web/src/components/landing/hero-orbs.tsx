@@ -8,6 +8,10 @@ import { useEffect, useRef } from "react"
 // away from the pointer, and as the page scrolls they scatter and rise.
 // Colours come from the CSS tokens. With reduced motion everything settles
 // once and stays still.
+//
+// As a backdrop (on /demo) the spheres fill the fixed screen behind the whole
+// page: scrolling swings the cluster from side to side instead of carrying
+// it away, and with Sentry off the periwinkle spheres turn apricot.
 
 type Ball = {
   r: number
@@ -40,8 +44,14 @@ function tokenColor(name: string): [number, number, number] {
   return [r / 255, g / 255, b / 255]
 }
 
-export function HeroOrbs() {
+export function HeroOrbs({ backdrop = false, alarm = false }: { backdrop?: boolean; alarm?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
+  const state = useRef({ alarm, redraw: () => {} })
+
+  useEffect(() => {
+    state.current.alarm = alarm
+    state.current.redraw()
+  }, [alarm])
 
   useEffect(() => {
     const el = host.current
@@ -61,7 +71,7 @@ export function HeroOrbs() {
       } catch {
         return
       }
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, backdrop ? 1.5 : 2))
       renderer.toneMapping = THREE.ACESFilmicToneMapping
       renderer.toneMappingExposure = 1.1
       renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -98,7 +108,11 @@ export function HeroOrbs() {
       const periwinkle = mat(tokenColor("--color-accent"), 0.22, 0)
       const bone = mat(tokenColor("--color-ink"), 0.12, 0)
       const apricot = mat(tokenColor("--color-accent-2"), 0.15, 0.05)
-      const geo = new THREE.SphereGeometry(1, 64, 64)
+      const calm = periwinkle.color.clone()
+      const warn = apricot.color.clone()
+      let heat = state.current.alarm ? 1 : 0
+      periwinkle.color.lerpColors(calm, warn, heat)
+      const geo = new THREE.SphereGeometry(1, backdrop ? 40 : 64, backdrop ? 40 : 64)
 
       let seed = 7
       const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -149,6 +163,10 @@ export function HeroOrbs() {
         visibleH = 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.z
         visibleW = visibleH * camera.aspect
         const wide = w >= 1024
+        if (backdrop) {
+          center.set(wide ? visibleW * 0.3 : visibleW * 0.3, wide ? visibleH * 0.05 : -visibleH * 0.32, -4)
+          return
+        }
         center.set(wide ? visibleW * 0.3 : visibleW * 0.22, wide ? visibleH * 0.2 : -visibleH * 0.16, -2)
       }
       resize()
@@ -164,7 +182,7 @@ export function HeroOrbs() {
       const onLeave = () => pointer.set(999, 999, 0)
       const onScroll = () => {
         const h = el.clientHeight || 1
-        scroll = Math.min(Math.max(window.scrollY / h, 0), 1)
+        scroll = backdrop ? Math.max(window.scrollY / h, 0) : Math.min(Math.max(window.scrollY / h, 0), 1)
       }
       if (!reduce) {
         window.addEventListener("pointermove", onPointer, { passive: true })
@@ -173,10 +191,26 @@ export function HeroOrbs() {
       }
 
       const step = (t: number) => {
-        const cx = center.x + Math.sin(t * 0.0003) * 0.4
-        const cy = center.y + Math.cos(t * 0.00025) * 0.3 + scroll * visibleH * 0.35
+        heat += ((state.current.alarm ? 1 : 0) - heat) * 0.05
+        periwinkle.color.lerpColors(calm, warn, heat)
+        // the hero carries the cluster up and away; the backdrop swings it
+        // from one side of the screen to the other as the page scrolls
+        const swing = Math.cos(scroll * 1.2)
+        const cx = backdrop
+          ? center.x * swing + Math.sin(t * 0.0003) * 0.4
+          : center.x + Math.sin(t * 0.0003) * 0.4
+        const cy = backdrop
+          ? center.y + Math.sin(scroll * 0.9) * visibleH * 0.12 + Math.cos(t * 0.00025) * 0.3
+          : center.y + Math.cos(t * 0.00025) * 0.3 + scroll * visibleH * 0.35
         for (const b of balls) {
-          if (b.home) {
+          if (b.home && backdrop) {
+            // backdrop drifters bob with the scroll and stay on screen
+            const hx = b.home[0] * visibleW + Math.sin(t * 0.0004 + b.phase) * 0.35
+            const hy = b.home[1] * visibleH + Math.cos(t * 0.00035 + b.phase) * 0.3 + Math.sin(scroll * 2 + b.phase) * visibleH * 0.08
+            b.v[0] += (hx - b.p[0]) * 0.002
+            b.v[1] += (hy - b.p[1]) * 0.002
+            b.v[2] += (b.home[2] - b.p[2]) * 0.002
+          } else if (b.home) {
             // drifters float around their homes and rise faster than the page
             const spread = 1 + scroll * 0.35
             const hx = b.home[0] * visibleW * spread + Math.sin(t * 0.0004 + b.phase) * 0.35
@@ -188,8 +222,8 @@ export function HeroOrbs() {
             b.v[0] += (cx - b.p[0]) * 0.0011
             b.v[1] += (cy - b.p[1]) * 0.0011
             b.v[2] += (center.z - b.p[2]) * 0.0016
-            // scrolling scatters the cluster outward
-            if (scroll > 0.01) {
+            // scrolling scatters the hero's cluster outward
+            if (!backdrop && scroll > 0.01) {
               b.v[0] += (b.p[0] - cx) * 0.003 * scroll
               b.v[1] += (b.p[1] - cy) * 0.003 * scroll
             }
@@ -249,15 +283,23 @@ export function HeroOrbs() {
         cancelAnimationFrame(raf)
       }
 
+      onScroll()
       for (let i = 0; i < 400; i++) step(0)
       renderer.render(scene, camera)
       el.dataset.ready = "true"
+      state.current.redraw = () => {
+        if (!reduce) return
+        heat = state.current.alarm ? 1 : 0
+        step(0)
+        renderer.render(scene, camera)
+      }
 
       const io = new IntersectionObserver(([entry]) => (entry.isIntersecting ? start() : pause()))
       io.observe(el)
 
       cleanup = () => {
         pause()
+        state.current.redraw = () => {}
         io.disconnect()
         ro.disconnect()
         window.removeEventListener("pointermove", onPointer)
@@ -276,7 +318,13 @@ export function HeroOrbs() {
       stop = true
       cleanup()
     }
-  }, [])
+  }, [backdrop])
 
-  return <div ref={host} className="hero-orbs absolute inset-0 -z-10" aria-hidden />
+  return (
+    <div
+      ref={host}
+      className={backdrop ? "hero-orbs hero-orbs--backdrop -z-10" : "hero-orbs absolute inset-0 -z-10"}
+      aria-hidden
+    />
+  )
 }
