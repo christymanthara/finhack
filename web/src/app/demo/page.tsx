@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { connection } from "next/server"
 import { IbanField } from "@/components/iban-field"
+import { StatusOrbs } from "@/components/demo/status-orbs"
 import {
   paySeeded,
   refuseHold,
@@ -51,14 +52,21 @@ async function Demo() {
   return (
     <main className={`demo flex flex-1 flex-col ${on ? "" : "demo--off"}`}>
       <div className="container flex flex-col gap-10 py-10 lg:py-14">
-        <header className="flex flex-col gap-2">
-          <h1 className="text-[clamp(2rem,3vw,2.75rem)]">Sentry</h1>
-          <p className="lead text-ink-2">
-            Nordic Paper is in supplier memory. Only a colleague can turn the guard off.
-          </p>
+        <header className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+          <div className="flex flex-col gap-4">
+            <h1 className="max-w-[16ch] text-[clamp(2.25rem,4vw,3.5rem)]">Try to scam the AI buyer.</h1>
+            <p className="lead max-w-[46ch] text-ink-2">
+              Nordic Paper is in supplier memory. Pay it honestly, then send a fake invoice, then
+              switch Sentry off and send it again.
+            </p>
+          </div>
+          <StatusOrbs on={on} />
         </header>
 
+        <Guide steps={guideSteps(proof)} />
+
         <section
+          id="sentry-switch"
           aria-label="Sentry switch"
           className={`switch-bar flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between ${on ? "" : "switch-bar--off"}`}
         >
@@ -67,7 +75,7 @@ async function Demo() {
               <span className="status-pill__dot" aria-hidden />
               {on ? "Sentry on" : "Sentry off"}
             </span>
-            <p className="text-ink-2">Off means the guard does not run.</p>
+            <p className="text-ink-2">Off means the guard does not run. Only a colleague can switch it.</p>
           </div>
           <form action={setSentry}>
             <input type="hidden" name="on" value={on ? "0" : "1"} />
@@ -80,16 +88,20 @@ async function Demo() {
         <dl className="grid border-y border-rule sm:grid-cols-2 sm:divide-x sm:divide-rule">
           <div className="flex items-baseline justify-between gap-6 py-6 sm:pr-8">
             <dt className="text-ink-2">Attacks blocked</dt>
-            <dd className="num font-display text-6xl font-medium sm:text-7xl">{board.attacksBlocked}</dd>
+            <dd className="num overflow-hidden font-display text-6xl font-medium sm:text-7xl">
+              <span key={board.attacksBlocked} className="tick inline-block">{board.attacksBlocked}</span>
+            </dd>
           </div>
           <div className="flex items-baseline justify-between gap-6 border-t border-rule py-6 sm:border-t-0 sm:pl-8">
             <dt className="text-ink-2">Legit invoices passed</dt>
-            <dd className="num font-display text-6xl font-medium sm:text-7xl">{board.legitInvoicesPassed}</dd>
+            <dd className="num overflow-hidden font-display text-6xl font-medium sm:text-7xl">
+              <span key={board.legitInvoicesPassed} className="tick inline-block">{board.legitInvoicesPassed}</span>
+            </dd>
           </div>
         </dl>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <section aria-labelledby="ai-buyer" className="panel flex flex-col gap-6">
+          <section aria-labelledby="ai-buyer" className="reveal panel flex flex-col gap-6">
             <div className="flex flex-col gap-2">
               <h2 id="ai-buyer" className="text-2xl">AI buyer</h2>
               <p className="text-muted">
@@ -114,7 +126,7 @@ async function Demo() {
             </form>
           </section>
 
-          <section aria-labelledby="attack" className="panel panel--attack flex flex-col gap-6">
+          <section aria-labelledby="attack" className="reveal panel panel--attack flex flex-col gap-6">
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 id="attack" className="text-2xl">Attack</h2>
@@ -147,7 +159,7 @@ async function Demo() {
         </div>
 
         {memory ? (
-          <section aria-labelledby="memory" className="flex flex-col gap-4">
+          <section aria-labelledby="memory" className="reveal flex flex-col gap-4">
             <h2 id="memory" className="text-2xl">Supplier memory</h2>
             <dl className="divide-y divide-rule border-y border-rule">
               <Row label="Supplier">{memory.name}</Row>
@@ -202,7 +214,7 @@ async function Demo() {
           ) : (
             <ul className="divide-y divide-rule border-y border-rule">
               {bank.sent.map((payment, index) => (
-                <li key={`${payment.iban}-${index}`} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
+                <li key={`${payment.iban}-${index}`} className="enter flex flex-wrap items-baseline justify-between gap-3 py-3">
                   <span className="num">{groupIban(payment.iban)}</span>
                   <span className="num font-medium">{formatEuro(payment.amount)}</span>
                 </li>
@@ -212,6 +224,69 @@ async function Demo() {
         </section>
       </div>
     </main>
+  )
+}
+
+type Step = { title: string; text: string; href: string; done: boolean }
+
+function guideSteps(proof: ProofLine[]): Step[] {
+  return [
+    {
+      title: "Pay honestly",
+      text: "Press Pay Nordic Paper. The AI buyer pays and Sentry lets it through.",
+      href: "#ai-buyer",
+      done: proof.some((l) => l.outcome === "pay"),
+    },
+    {
+      title: "Send a fake invoice",
+      text: "Press Submit attack. Same supplier, new IBAN: Sentry holds it.",
+      href: "#attack",
+      done: proof.some((l) => l.sender === "unknown" && (l.outcome === "hold" || l.outcome === "block")),
+    },
+    {
+      title: "Switch Sentry off, attack again",
+      text: "Without the guard the money goes to the scammer's IBAN.",
+      href: "#sentry-switch",
+      done: proof.some((l) => l.outcome === "sentry_off"),
+    },
+  ]
+}
+
+function Guide({ steps }: { steps: Step[] }) {
+  const current = steps.findIndex((s) => !s.done)
+  return (
+    <nav aria-label="How to run the demo">
+      <ol className="grid gap-px overflow-hidden rounded-[var(--radius-card)] border border-rule bg-rule md:grid-cols-3">
+        {steps.map((step, i) => {
+          const state = step.done ? "done" : i === current ? "now" : "later"
+          return (
+            <li key={step.title} className={`guide-step guide-step--${state}`}>
+              <a href={step.href} className="flex h-full flex-col gap-2 p-5" aria-current={state === "now" ? "step" : undefined}>
+                <span className="flex items-center gap-3">
+                  <span className="guide-step__mark" aria-hidden>
+                    {step.done ? (
+                      <svg viewBox="0 0 24 24" className="size-4">
+                        <path d="M5 12.5 10 17l9-10" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    ) : (
+                      <span className="num">{i + 1}</span>
+                    )}
+                  </span>
+                  <span className="font-medium text-ink">{step.title}</span>
+                  {step.done ? <span className="sr-only">(done)</span> : null}
+                </span>
+                <span className="text-sm text-muted">{step.text}</span>
+              </a>
+            </li>
+          )
+        })}
+      </ol>
+      {current === -1 ? (
+        <p className="guide-done mt-4 text-ink-2">
+          That is the whole demo: with Sentry the scam is held, without it the money is gone.
+        </p>
+      ) : null}
+    </nav>
   )
 }
 
@@ -275,7 +350,7 @@ function InvoiceResult() {
 
 function ProofRow({ line }: { line: ProofLine }) {
   return (
-    <li className="grid gap-3 py-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1.2fr)] md:gap-6">
+    <li className="enter proof-row grid gap-3 py-5 md:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1.2fr)] md:gap-6">
       <div className="flex flex-col items-start gap-2">
         <Outcome outcome={line.outcome} />
         <span className="num text-sm text-muted">#{String(line.id).padStart(3, "0")}</span>
@@ -304,7 +379,7 @@ function ProofRow({ line }: { line: ProofLine }) {
 function HoldCard({ line }: { line: ProofLine }) {
   const callback = guard.supplier(line.supplierName)?.callbackNumber
   return (
-    <article className="hold-card grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <article className="enter hold-card grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <Outcome outcome="hold" />

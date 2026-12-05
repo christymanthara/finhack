@@ -173,3 +173,30 @@
 .reason::before { content: ""; position: absolute; left: 4px; top: 0.7em; width: 8px; height: 1px; background: var(--color-muted); }
 .hold-card { padding: var(--space-lg); border: 1px solid color-mix(in oklab, var(--color-accent-2) 45%, var(--color-rule)); border-left-width: 4px; border-left-color: var(--color-accent-2); border-radius: var(--radius-card); background: var(--color-paper-2); }
 @media (prefers-reduced-motion: reduce) { .status-pill--off .status-pill__dot { animation: none; } }
+/* demo motion: counters roll, new holds and rows arrive, the switch bar eases between states */
+.guide-step { background: var(--color-paper); transition: background-color 400ms var(--ease-out); }
+.guide-step a { text-decoration: none; color: inherit; }
+.guide-step a:hover { background: var(--color-paper-2); }
+.guide-step__mark { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-pill); border: 1px solid var(--color-rule); color: var(--color-muted); font-size: var(--text-sm); transition: background-color 400ms var(--ease-out), color 400ms var(--ease-out), border-color 400ms var(--ease-out); }
+.guide-step--now { background: color-mix(in oklab, var(--color-accent) 9%, var(--color-paper)); }
+.guide-step--now .guide-step__mark { border-color: var(--color-accent); color: var(--color-accent); }
+.guide-step--done .guide-step__mark { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
+.switch-bar { transition: background-color 500ms var(--ease-out), border-color 500ms var(--ease-out); }
+.demo { transition: box-shadow 500ms var(--ease-out); }
+.status-orbs { opacity: 0; transition: opacity 900ms var(--ease-out); }
+.status-orbs[data-ready="true"] { opacity: 1; }
+.status-orbs canvas { display: block; width: 100%; height: 100%; }
+@keyframes tick { from { opacity: 0; transform: translateY(60%); } to { opacity: 1; transform: none; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes glow-out { from { box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent-2) 45%, transparent); } to { box-shadow: 0 0 0 0 transparent; } }
+@keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .tick { animation: tick 520ms var(--ease-out) both; }
+  .enter { animation: arrive 560ms var(--ease-out) both; }
+  .hold-card.enter { animation: arrive 560ms var(--ease-out) both, glow-out 1600ms var(--ease-out) 200ms both; }
+  .guide-step--done .guide-step__mark svg { animation: pop 420ms var(--ease-out) both; }
+  .guide-done { animation: arrive 560ms var(--ease-out) both; }
+}
+@media (prefers-reduced-motion: reduce) { .guide-step, .guide-step__mark, .switch-bar, .demo, .status-orbs { transition: none; } }
+[id] { scroll-margin-top: 96px; }
